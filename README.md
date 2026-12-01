@@ -20,12 +20,14 @@ unzip it somewhere you can find again.
 
 ## Starting it
 
-**On Windows**, double-click **`Video Splitter.bat`**. On macOS or Linux there
-is no launcher yet, so use the terminal commands further down.
+**On Windows**, the everyday way in is the **Video Splitter** icon on your
+desktop (see below for making it). It starts the server if it is not already
+running, with no console window, and opens the app. On macOS or Linux there is
+no launcher yet, so use the terminal commands further down.
 
-It starts the server, waits until it is actually answering, then opens your
+**`Video Splitter.bat`** also works, and shows what the server is doing: it
+starts the server, waits until it is actually answering, then opens your
 browser. Leave the black window open while you work. Closing it stops the app.
-
 Double-click it again while it is already running and it just reopens the tab
 rather than complaining about a busy port.
 
