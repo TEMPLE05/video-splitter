@@ -61,6 +61,8 @@ function cleanName (name) {
   return n.slice(0, 200)
 }
 
+const sizeLabel = (b) => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB'
+
 class Refused extends Error {
   constructor (status, message) { super(message); this.status = status }
 }
@@ -97,7 +99,8 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
   let problem = null
   let pending = null // a phone waiting for Accept or Decline
   let session = null // a transfer under way
-  let last = null // how the last transfer ended, for the app to show
+  let last = null // how the last transfer ended; shown until closed
+  let notice = null // why a phone was just turned away; shown briefly
   const nearby = new Map() // fingerprint -> { alias, model, ip, at }
 
   const settings = () => {
@@ -148,8 +151,15 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
         bytes: session.bytes,
         received: session.received
       },
-      last
+      last,
+      notice
     }
+  }
+
+  /** A short note on why a phone was turned away. It never replaces `last`. */
+  function turnAway (kind, from, extra) {
+    notice = { id: crypto.randomUUID(), at: Date.now(), kind, from, ...extra }
+    changed(true)
   }
 
   let tick = null
@@ -223,7 +233,7 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
     if (entries.length > MAX_FILES) throw new Refused(400, 'Too many files')
 
     const src = getSourceDir()
-    if (!src) { last = { kind: 'no-folder', from: sender.alias }; changed(true); throw new Refused(403, 'Rejected') }
+    if (!src) { turnAway('no-folder', sender.alias); throw new Refused(403, 'Rejected') }
 
     const videos = []
     let skipped = 0
@@ -232,12 +242,13 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
       const size = Number(f && f.size)
       if (!name || !isVideoName(name) || !Number.isSafeInteger(size) || size < 0) { skipped++; continue }
       const modified = Date.parse(f.metadata && f.metadata.modified)
-      videos.push({ id: String(fid), name, size, sha256: typeof f.sha256 === 'string' ? f.sha256.toLowerCase() : null, modified: Number.isFinite(modified) ? modified : null })
+      // The name as the phone has it, to say which ones to keep there.
+      const phoneName = String(f.fileName).split(/[\\/]/).pop().slice(0, 200)
+      videos.push({ id: String(fid), name, phoneName, size, sha256: typeof f.sha256 === 'string' ? f.sha256.toLowerCase() : null, modified: Number.isFinite(modified) ? modified : null })
     }
     const bytes = videos.reduce((t, f) => t + f.size, 0)
     if (!videos.length) {
-      last = { kind: 'no-videos', from: sender.alias, skipped }
-      changed(true)
+      turnAway('no-videos', sender.alias, { skipped })
       throw new Refused(403, 'Rejected')
     }
 
@@ -245,8 +256,7 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
     try {
       const fsInfo = await fsp.statfs(src)
       if (bytes > fsInfo.bavail * fsInfo.bsize - 200 * 1024 * 1024) {
-        last = { kind: 'no-room', from: sender.alias, bytes }
-        changed(true)
+        turnAway('no-room', sender.alias, { bytes })
         throw new Refused(403, 'Rejected')
       }
     } catch (err) { if (err instanceof Refused) throw err }
@@ -290,6 +300,7 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
     }
     poke()
     last = null
+    notice = null
     changed(true)
     reply(res, 200, { sessionId: session.id, files: Object.fromEntries([...session.files].map(([fid, f]) => [fid, f.token])) })
   }
@@ -308,10 +319,30 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
     clearTimeout(s.idle)
     session = null
     for (const f of s.files.values()) if (f.abort) f.abort()
-    // Every file that is not safely saved: failed, never sent, or cut off.
-    const missing = [...s.files.values()].filter((f) => f.status !== 'done').map((f) => f.name)
-    last = { kind: how, from: s.alias, count: s.files.size, done: s.done, failed: missing.length, missing: missing.slice(0, 5), skipped: s.skipped }
+    s.how = how
+    last = summary(s)
     changed(true)
+  }
+
+  /**
+   * How a transfer ended. A file still being saved when it ended counts as
+   * missing for now; once it lands, the summary is made again (see upload).
+   */
+  function summary (s) {
+    const all = [...s.files.values()]
+    const missing = all.filter((f) => f.status !== 'done')
+    // Two missing videos with the same name are told apart by their size.
+    const names = missing.map((f) => f.phoneName || f.name)
+    const twice = new Set(names.filter((n, i) => names.indexOf(n) !== i))
+    return {
+      id: s.id,
+      kind: s.how,
+      from: s.alias,
+      done: all.length - missing.length,
+      failed: missing.length,
+      missing: missing.slice(0, 5).map((f, i) => twice.has(names[i]) ? `${names[i]} (${sizeLabel(f.size)})` : names[i]),
+      skipped: s.skipped
+    }
   }
 
   // Finishing touches one at a time, so two files of the same name never
@@ -366,6 +397,13 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
       throw new Refused(ok === 'checksum' ? 422 : ok === 'too-big' || ok === 'short' ? 400 : 500, ok === 'checksum' ? 'Checksum mismatch' : 'Upload failed')
     }
     try {
+      // Make sure the whole file is on the disk, not just in Windows' cache,
+      // before the app says it is safe to delete from the phone.
+      const h = await fsp.open(tmp, 'r+')
+      try {
+        await h.sync()
+        if ((await h.stat()).size !== f.size) throw new Error('Saved file is the wrong size')
+      } finally { await h.close() }
       await place(async () => {
         const target = await uniquePath(path.join(s.dir, f.name))
         await fsp.rename(tmp, target)
@@ -378,7 +416,11 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
       throw new Refused(500, 'Could not save the file')
     }
     f.status = 'done'
-    if (session === s) { s.done++; maybeDone(s) }
+    if (session === s) { s.done++; maybeDone(s) } else if (last && last.id === s.id) {
+      // It landed after the transfer was stopped: it is no longer missing.
+      last = summary(s)
+      changed(true)
+    }
     reply(res, 200)
   }
 
@@ -532,6 +574,13 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
   app.post('/api/phone/look', (_req, res) => { announce(); res.json(status()) })
 
   app.post('/api/phone/stop', (_req, res) => { finish('cancelled'); res.json(status()) })
+
+  // Closing the note after a transfer closes it everywhere, for good.
+  app.post('/api/phone/dismiss', (req, res) => {
+    const id = req.body && req.body.id
+    if (last && last.id === id) { last = null; changed(true) }
+    res.json(status())
+  })
 
   app.delete('/api/phone/trusted/:fp', wrap(async (req, res) => {
     delete settings().trusted[String(req.params.fp).toUpperCase()]

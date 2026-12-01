@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Close, Phone as PhoneIcon } from './icons.jsx'
-import { answerPhone, forgetPhone, lookForPhones, setPhone, stopPhone } from './api.js'
+import { answerPhone, dismissPhone, forgetPhone, lookForPhones, setPhone, stopPhone } from './api.js'
 
 const sizeOf = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB'
 const videos = (n) => n + (n === 1 ? ' video' : ' videos')
@@ -16,7 +16,7 @@ export default function PhoneLayer ({ phone, onPhone, panel, onPanel }) {
     <>
       {panel ? <PhonePanel phone={phone} onPhone={onPhone} onClose={() => onPanel(false)} /> : null}
       {phone && phone.request ? <PhoneRequest key={phone.request.id} request={phone.request} onPhone={onPhone} /> : null}
-      {phone && phone.receiving ? <PhoneProgress receiving={phone.receiving} onPhone={onPhone} /> : <PhoneResult last={phone && phone.last} />}
+      {phone && phone.receiving ? <PhoneProgress receiving={phone.receiving} onPhone={onPhone} /> : <PhoneResult last={phone && phone.last} notice={phone && phone.notice} onPhone={onPhone} />}
     </>
   )
 }
@@ -153,52 +153,87 @@ function PhoneProgress ({ receiving, onPhone }) {
   )
 }
 
-/** A short note once a transfer ends, or why one was turned away. */
-function PhoneResult ({ last }) {
-  const [shown, setShown] = useState(null)
-  const seen = useRef(null)
+const ENDED = new Set(['finished', 'cancelled', 'stalled'])
+const NOTICE_MS = 7000
+
+/** The non-video files a phone sent were left there. */
+const keepOthers = (n) => n ? `The ${n} other ${n === 1 ? 'file was' : 'files were'} not taken, so keep ${n === 1 ? 'it' : 'them'}.` : ''
+
+/**
+ * Notes after a transfer. How it ended stays until you close it (closing it
+ * tells the server, so it stays closed after a reload or in another window).
+ * Why a phone was turned away shows for a few seconds, below that note.
+ */
+function PhoneResult ({ last, notice, onPhone }) {
+  const [closed, setClosed] = useState(null) // closed here, before the server says so
+  const [gone, setGone] = useState(null) // the notice whose time is up
+  const noticeId = notice && notice.id
   useEffect(() => {
-    const key = last && JSON.stringify(last)
-    if (!key || key === seen.current) return
-    seen.current = key
-    setShown(last)
-    // The note about deleting from the phone stays until you close it.
-    const keep = last.kind === 'finished' || last.kind === 'cancelled' || last.kind === 'stalled'
-    if (keep) return undefined
-    const t = setTimeout(() => setShown(null), 7000)
+    if (!noticeId) return undefined
+    const t = setTimeout(() => setGone(noticeId), Math.max(0, NOTICE_MS - (Date.now() - notice.at)))
     return () => clearTimeout(t)
-  }, [last])
-  if (!shown) return null
-  const { kind, from } = shown
-  const close = <button className="ctl" onClick={() => setShown(null)} aria-label="Close"><Close size={15} /></button>
-  if (kind === 'finished' && !shown.failed) {
+  }, [noticeId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ended = last && ENDED.has(last.kind) && last.id !== closed ? last : null
+  const fresh = notice && notice.id !== gone && Date.now() - notice.at < NOTICE_MS ? notice : null
+  if (!ended && !fresh) return null
+
+  function close () {
+    setClosed(ended.id)
+    if (ended.id) dismissPhone(ended.id).then(onPhone).catch(() => {})
+  }
+
+  return (
+    <div className="phonestack">
+      {ended ? <EndedNote note={ended} onClose={close} /> : null}
+      {fresh ? <NoticeNote note={fresh} /> : null}
+    </div>
+  )
+}
+
+/** How a transfer ended, and what is safe to delete from the phone. */
+function EndedNote ({ note, onClose }) {
+  const { kind, from, done = 0, failed = 0, skipped = 0 } = note
+  const missing = note.missing || []
+  const close = <button className="ctl" onClick={onClose} aria-label="Close"><Close size={15} /></button>
+  if (kind === 'finished' && !failed) {
     return (
       <div className="phonebar phonebar--safe" role="status">
         <Check size={16} />
         <div className="phonebar__text">
-          <span><strong>{videos(shown.done)}</strong> arrived from {from} and {shown.done === 1 ? 'is' : 'are'} saved on this PC.</span>
-          <span>You can delete {shown.done === 1 ? 'it' : 'them'} from your phone now.{shown.skipped ? ` The ${shown.skipped} other ${shown.skipped === 1 ? 'file was' : 'files were'} not taken, so keep ${shown.skipped === 1 ? 'it' : 'them'}.` : ''}</span>
+          <span><strong>{videos(done)}</strong> arrived from {from} and {done === 1 ? 'is' : 'are'} saved on this PC.</span>
+          <span>You can delete {done === 1 ? 'it' : 'them'} from your phone now. {keepOthers(skipped)}</span>
         </div>
         {close}
       </div>
     )
   }
-  if (kind === 'finished' || kind === 'cancelled' || kind === 'stalled') {
-    const lead = kind === 'finished' ? '' : kind === 'stalled' ? 'The phone stopped sending. ' : 'Stopped. '
-    return (
-      <div className="phonebar phonebar--safe phonebar--warn" role="status">
-        <div className="phonebar__text">
-          <span>{lead}<strong>{videos(shown.done)}</strong> arrived{shown.failed ? `, ${shown.failed} did not` : ''}.</span>
-          {shown.failed ? <span>Keep {shown.failed === 1 ? 'this one' : 'these'} on your phone and send {shown.failed === 1 ? 'it' : 'them'} again: {shown.missing.join(', ')}{shown.failed > shown.missing.length ? ` and ${shown.failed - shown.missing.length} more` : ''}.</span> : null}
-          {shown.done ? <span>The {shown.done === 1 ? 'one that arrived is' : 'ones that arrived are'} safe to delete from the phone.</span> : null}
-        </div>
-        {close}
+  const lead = kind === 'finished' ? '' : kind === 'stalled' ? 'The phone stopped sending. ' : 'Stopped. '
+  const more = failed - missing.length
+  return (
+    <div className="phonebar phonebar--safe phonebar--warn" role="status">
+      <div className="phonebar__text">
+        <span>{lead}<strong>{videos(done)}</strong> arrived{failed ? `, ${failed} did not` : ''}.</span>
+        {failed ? (
+          <span>
+            Keep {failed === 1 ? 'this one' : 'these'} on your phone and send {failed === 1 ? 'it' : 'them'} again
+            {missing.length ? `: ${missing.join(', ')}${more > 0 ? ` and ${more} more` : ''}` : ''}.
+          </span>
+        ) : null}
+        {done ? <span>The {done === 1 ? 'one that arrived is' : 'ones that arrived are'} safe to delete from the phone.</span> : null}
+        {skipped ? <span>{keepOthers(skipped)}</span> : null}
       </div>
-    )
-  }
+      {close}
+    </div>
+  )
+}
+
+/** Why a phone was turned away. */
+function NoticeNote ({ note }) {
+  const { kind, from } = note
   let text
   if (kind === 'no-videos') text = <span>{from} sent no videos, so nothing was taken</span>
-  else if (kind === 'no-room') text = <span>Not enough space on the disk for {sizeOf(shown.bytes)} from {from}</span>
+  else if (kind === 'no-room') text = <span>Not enough space on the disk for {sizeOf(note.bytes)} from {from}</span>
   else if (kind === 'no-folder') text = <span>Choose a videos folder first, then send again</span>
   else return null
   return <div className="phonebar phonebar--done" role="status">{text}</div>

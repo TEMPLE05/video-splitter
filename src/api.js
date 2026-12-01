@@ -41,6 +41,7 @@ export const setPhone = (on) => request('/api/phone', json('POST', { on }))
 export const answerPhone = (id, accept, always) => request('/api/phone/answer', json('POST', { id, accept, always }))
 export const lookForPhones = () => request('/api/phone/look', { method: 'POST' })
 export const stopPhone = () => request('/api/phone/stop', { method: 'POST' })
+export const dismissPhone = (id) => request('/api/phone/dismiss', json('POST', { id }))
 export const forgetPhone = (fingerprint) => request('/api/phone/trusted/' + encodeURIComponent(fingerprint), { method: 'DELETE' })
 
 export const browse = (dir) =>
