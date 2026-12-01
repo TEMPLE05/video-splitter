@@ -49,6 +49,20 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
   const [query, setQuery] = useState('')
   const [pick, setPick] = useState(0)
 
+  // The video on screen, as of the last time it was drawn.
+  const shown = useRef(null)
+
+  // New videos landed in the folder. They are slotted into the queue by name,
+  // which can shift the one on screen, so the cursor follows it. This is done
+  // while drawing, so the player never gets handed a different video (and
+  // restarts) even for a moment.
+  const [seenArrival, setSeenArrival] = useState(arrivals ? arrivals.seq : 0)
+  if (arrivals && arrivals.seq && arrivals.seq !== seenArrival) {
+    setSeenArrival(arrivals.seq)
+    const at = shown.current ? state.queue.findIndex((q) => q.id === shown.current) : -1
+    if (at >= 0 && at !== cursor) setCursor(at)
+  }
+
   const queue = state.queue
   const atEnd = cursor >= queue.length
   const current = atEnd ? null : queue[cursor]
@@ -101,13 +115,9 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
     }
   }
 
-  // New videos landed in the folder. They are slotted into the queue by
-  // name, which can shift the one on screen, so the cursor follows it.
-  const shown = useRef(null)
+  // The note that new videos arrived.
   useEffect(() => {
     if (!arrivals || !arrivals.seq) return
-    const at = shown.current ? queue.findIndex((q) => q.id === shown.current) : -1
-    if (at >= 0 && at !== cursor) setCursor(at)
     setToast({ arrived: arrivals.n, name: arrivals.first })
   }, [arrivals && arrivals.seq]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { shown.current = current ? current.id : null })
