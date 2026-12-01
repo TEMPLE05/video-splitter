@@ -2250,3 +2250,6 @@ kbd {
 .phonebar--safe .phonebar__text span { white-space: normal; }
 .phonebar--safe .phonebar__text span:first-child { color: var(--text); }
 .phonebar--warn { border-color: rgba(255, 193, 77, 0.45); }
+/* The note on how a send ended, with a brief notice below it. */
+.phonestack { position: fixed; top: 60px; right: 16px; z-index: 9; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.phonestack > .phonebar { position: static; }
