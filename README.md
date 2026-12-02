@@ -8,6 +8,36 @@ buckets, then lets you go back into a bucket and cut the clips down.
 Nothing is uploaded anywhere. The server runs on your machine and only ever
 touches the folder you point it at.
 
+## What it does
+
+- **Sort** a folder of videos into buckets, one key press or click each, with
+  the video playing full screen. Buckets are plain folders.
+- **Receive videos from your phone** over the Wi-Fi with LocalSend, no cable,
+  and know when they are safe to delete from the phone.
+- **Catch duplicates:** exact copies, and **look-alikes** (the same video in
+  another quality, with a watermark or black bars, or a cut of a longer one),
+  shown side by side so you keep the better copy.
+- **Edit** like CapCut: split, trim, reorder, speed and slow motion, text,
+  auto captions made on your own computer, sounds, crop, blur, transitions,
+  templates; export as a video, separate parts or a GIF.
+- **Projects:** make a video from pictures and clips with a voice-over.
+- **Library:** browse buckets, move or delete clips, pull out audio, tidy up
+  the files that are not videos.
+- **Claude Code** can drive it for you: filing, cutting, captioning.
+
+## What you need
+
+- **Windows** 10 or 11. It runs on macOS and Linux too, without the desktop
+  icon and the other Windows extras.
+- **[Node.js](https://nodejs.org)** 20 or newer.
+- **[FFmpeg](https://ffmpeg.org)**, on your PATH. Sorting works without it;
+  editing, exports, playable copies, captions and look-alikes need it. On
+  Windows, `winget install Gyan.FFmpeg` in a terminal installs it.
+- **Chrome or Edge**, for the app's window.
+
+The first start downloads the app's packages (`npm install`), which needs an
+internet connection that one time. After that it works offline.
+
 ## Getting it
 
 ```bash
@@ -22,14 +52,44 @@ unzip it somewhere you can find again.
 
 **On Windows**, the everyday way in is the **Video Splitter** icon on your
 desktop (see below for making it). It starts the server if it is not already
-running, with no console window, and opens the app. On macOS or Linux there is
-no launcher yet, so use the terminal commands further down.
+running, with no console window, and opens the app. On macOS or Linux, see
+"On macOS or Linux" below.
 
 **`Video Splitter.bat`** also works, and shows what the server is doing: it
 starts the server, waits until it is actually answering, then opens your
 browser. Leave the black window open while you work. Closing it stops the app.
 Double-click it again while it is already running and it just reopens the tab
 rather than complaining about a busy port.
+
+The very first time, **`Video Splitter.bat`** is the way in: double-click it
+once, and it installs what the app needs and opens the set-up window.
+
+### The set-up window
+
+It opens the first time, and walks through four short pages:
+
+1. **Welcome.**
+2. **Videos:** choose the folder your videos are in.
+3. **Captions:** download the speech model for auto captions now, **Quick**
+   (148 MB) or **Better** (488 MB), or later.
+4. **Finish:** checks that FFmpeg is installed (and shows the command to
+   install it if not), and has switches for the **Desktop icon** and **Start
+   with Windows**.
+
+Every step can be skipped and changed later. To open it again, press `?` on
+the sorting screen and choose **Set-up window**.
+
+### On macOS or Linux
+
+In a terminal, in the app's folder:
+
+```bash
+npm install   # once, needs the internet
+npm start     # builds the app and starts it
+```
+
+Then open <http://127.0.0.1:5174> in Chrome or Edge. Leave the terminal open
+while you work; `Ctrl`+`C` stops the app.
 
 ### The desktop icon
 
@@ -649,8 +709,9 @@ again after a video is filed. Exports always read the original file.
 ## Configuration
 
 `videosplitter.config.json` is written next to `package.json` and holds the
-source folder, the bucket list and your saved looks. Delete it to start clean.
-It is gitignored.
+source folder, the bucket list, your saved looks, the phones you always accept
+from, and the look-alike pairs you chose to keep both of. Delete it to start
+clean.
 
 `.edits` holds your saved edits. Deleting it loses the cuts you have not
 exported yet, so leave it unless you mean to.
@@ -664,7 +725,10 @@ captions. Deleting it just means downloading them again next time.
 
 `.fonts` holds the fonts you imported for text.
 
-All five are gitignored.
+`.localsend` holds this PC's LocalSend certificate, made once when you first
+switch on phone sending. Delete it and phones see the PC as a new device.
+
+All of these are gitignored, so none of them ever goes to GitHub.
 
 ## Layout
 
@@ -688,6 +752,10 @@ src/Compare.jsx       Two look-alikes side by side, and the library's list of th
 src/App.jsx           Switches between sorting, library and editor
 src/Sorter.jsx        The sorting screen, owns its keyboard handling
 src/Player.jsx        Video stage and transport for sorting
+src/Setup.jsx         The set-up window
+src/Phone.jsx         Receiving from a phone: the panel, the question, progress and notes
+src/CopyGate.jsx      Makes a playable copy before the editor opens one that needs it
+src/MakingCopy.jsx    Progress while a playable copy is made
 src/Library.jsx       Folder page and clip grid, File Explorer style, selection
 src/Thumb.jsx         Thumbnail loader, capped at three requests at once
 src/ConfirmRemove.jsx Checks a bucket's contents before allowing removal
