@@ -23,6 +23,11 @@ export const getState = () => request('/api/state')
 /** Bucket videos identical to this one, under any name. */
 export const findDupes = (id) => request('/api/dupes/' + encodeURIComponent(id))
 
+// Videos that look like one already in a bucket (server/lookalikes.js).
+export const checkLookalikes = (id) => request('/api/lookalikes/check/' + encodeURIComponent(id))
+export const listLookalikes = () => request('/api/lookalikes')
+export const keepBoth = (a, b) => request('/api/lookalikes/keep', json('POST', { a, b }))
+
 /**
  * The server's live updates: new videos landing in the folder, and what a
  * phone sending over LocalSend is doing. Returns a function that stops listening.

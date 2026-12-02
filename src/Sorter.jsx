@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import Player from './Player.jsx'
 import { Back, Check, Close, Download, Folder, Grid, Help, Phone, Plus, Skip, Undo } from './icons.jsx'
 import ConfirmRemove from './ConfirmRemove.jsx'
-import { assign, createBucket, findDupes, trashClips, undo, videoUrl } from './api.js'
+import Compare from './Compare.jsx'
+import { assign, checkLookalikes, createBucket, findDupes, keepBoth, trashClips, undo, videoUrl } from './api.js'
 
 // Same natural order the server uses, with one shared collator rather than
 // localeCompare's options form, which rebuilds one per comparison.
@@ -101,6 +102,45 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
   }, [current && current.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const twins = current && dupes.id === current.id ? dupes.matches : []
   const twinIn = new Set(twins.map((m) => m.bucketId))
+
+  // Whether it looks like a video already in a bucket: another copy (lower
+  // quality, a watermark, black bars) or a cut of a longer one. Unlike an
+  // exact copy this is a guess, so it only says so and offers to compare.
+  const [alike, setAlike] = useState({ id: null, matches: [] })
+  const [comparing, setComparing] = useState(null)
+  useEffect(() => {
+    if (!current || !state.tools) return
+    let stale = false
+    const id = current.id
+    checkLookalikes(id).then((r) => { if (!stale) setAlike({ id, matches: r.matches || [], me: r.me }) }).catch(() => { if (!stale) setAlike({ id, matches: [] }) })
+    return () => { stale = true }
+  }, [current && current.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const twinIds = new Set(twins.map((m) => m.id))
+  const alikes = current && alike.id === current.id && !twins.length ? alike.matches.filter((m) => !twinIds.has(m.id)) : []
+
+  /** What Compare's buttons do here: the new video on the left, the bucket's on the right. */
+  async function keepFromCompare (which) {
+    const match = comparing
+    const item = current
+    if (which === 'both') {
+      await keepBoth(item.id, match.id)
+      setAlike((a) => ({ ...a, matches: a.matches.filter((m) => m.id !== match.id) }))
+    } else if (which === 'right') {
+      const r = await trashClips([item.id])
+      if (!r.trashed.length) throw new Error('Windows would not move it to the Recycle Bin')
+      onState((s) => ({ ...s, queue: s.queue.filter((q) => q.id !== item.id) }))
+      setToast({ recycled: item.name })
+    } else {
+      // Keep the new one: the old copy goes, and this one takes its place.
+      const r = await trashClips([match.id])
+      if (!r.trashed.length) throw new Error('Windows would not move ' + match.name + ' to the Recycle Bin')
+      const bucket = state.buckets.find((b) => b.id === match.bucketId)
+      setComparing(null)
+      if (bucket) await fileInto(bucket)
+      return
+    }
+    setComparing(null)
+  }
 
   async function recycleCopy () {
     if (!current) return
@@ -250,6 +290,7 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
   // so the number row is bound closest to the fingers.
   useEffect(() => {
     function onKey (event) {
+      if (comparing) return
       const tag = event.target.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || event.target.isContentEditable) {
         if (event.key === 'Escape') {
@@ -530,6 +571,32 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
           <button className="dupe__btn" onClick={() => setCursor((c) => c + 1)} disabled={cursor >= queue.length - 1}>Skip <kbd>S</kbd></button>
           <button className="dupe__btn dupe__btn--bin" onClick={recycleCopy}>Recycle this copy</button>
         </div>
+      ) : alikes.length ? (
+        <div className="dupe dupe--alike" role="status">
+          <span>
+            {alikes[0].kind === 'same'
+              ? <>Looks like <em>{alikes[0].name}</em> in <strong>{alikes[0].bucket}</strong></>
+              : alikes[0].thisIsShorter
+                ? <>Looks like a cut from <em>{alikes[0].name}</em> in <strong>{alikes[0].bucket}</strong></>
+                : <><em>{alikes[0].name}</em> in <strong>{alikes[0].bucket}</strong> looks like a cut from this</>}
+            {alikes.length > 1 ? <> and {alikes.length - 1} more</> : null}
+          </span>
+          <button className="dupe__btn" onClick={() => setComparing(alikes[0])}>Compare</button>
+          <button className="dupe__btn" onClick={() => setCursor((c) => c + 1)} disabled={cursor >= queue.length - 1}>Skip <kbd>S</kbd></button>
+        </div>
+      ) : null}
+
+      {comparing && current ? (
+        <Compare
+          left={{ id: current.id, name: current.name, bucket: null, size: alike.me ? alike.me.size : 0 }}
+          right={comparing}
+          kind={comparing.kind}
+          offset={comparing.offset}
+          leftIsShorter={comparing.thisIsShorter}
+          keepLeftNote={'Keeping the new one sends the other to the Recycle Bin and files this one into ' + comparing.bucket + '.'}
+          onKeep={keepFromCompare}
+          onClose={() => setComparing(null)}
+        />
       ) : null}
 
       {toast && toast.recycled ? (

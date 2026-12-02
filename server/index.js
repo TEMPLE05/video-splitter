@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { mountCaptions } from './captions.js'
 import { mountArrivals } from './arrivals.js'
 import { mountDupes } from './dupes.js'
+import { mountLookalikes } from './lookalikes.js'
 import { mountPreviews } from './previews.js'
 import { mountLocalSend } from './localsend.js'
 import { mountEdits } from './edits.js'
@@ -958,6 +959,10 @@ const THUMB_DIR = path.join(CACHE_DIR, 'thumbs')
 
 // Playable copies of videos the browser cannot play: see server/previews.js.
 const previews = mountPreviews(app, { CACHE_DIR, wrap, httpError, resolveInSource, decodeId, haveTools })
+
+// Videos that look like one already in a bucket (another copy, a cut of it):
+// see server/lookalikes.js.
+mountLookalikes(app, { CACHE_DIR, wrap, httpError, resolveInSource, decodeId, encodeId, getConfig: () => config, saveConfig, VIDEO_EXT, haveTools })
 
 // Runs at most `max` jobs at once and queues the rest.
 function limiter (max) {

@@ -143,8 +143,45 @@ When the video on screen is already in a bucket, under any name (a "(2)" or
 "copy" from saving it twice), a note at the top says where, and that bucket's
 bubble is marked "has it". Pressing that bucket does nothing, so it is never
 filed twice. Skip it with S, or press Recycle this copy to send this one to
-the Recycle Bin. It matches files that are identical; a copy that was
-re-encoded or re-downloaded with a different watermark is not caught.
+the Recycle Bin. It matches files that are identical; copies that differ
+are caught as look-alikes, below.
+
+### Look-alikes
+
+The same video often gets saved more than once in ways that make the files
+differ: a lower-quality download, the TikTok copy and the Instagram copy, a
+version with a watermark or black bars, a second more at the start. Or a short
+cut taken out of a longer edit. The app catches those too.
+
+While sorting, a note at the top says when the video on screen **looks like**
+one already in a bucket, or looks like a cut from one. Press **Compare** to
+see the two side by side, playing in step, with each one's picture size, file
+size and length; the sharper copy is marked. Then:
+
+- **Keep this one** on the new video sends the old copy to the Recycle Bin and
+  files the new one into its bucket in its place.
+- **Keep this one** on the old copy sends the new one to the Recycle Bin.
+- **Keep both** when they are different videos after all. That pair is never
+  offered again.
+
+Unlike an exact copy, a look-alike is a well-informed guess, so it never stops
+you filing; it only says so. Click either video to hear it, and **Line them
+up** to play both from the part they share.
+
+To clean up what is already sorted, open the library and press
+**Look-alikes**. It lists every pair found across your buckets, the same
+video twice first, then cuts. Click one to compare it the same way.
+
+How it works: each video gets a fingerprint once, five tiny snapshots a
+second boiled down to their broad shapes, which quality, size, watermarks and
+black bars barely change. Two videos match when their snapshots line up at one
+steady time offset. The first time, every video in your buckets is
+fingerprinted in the background at low priority, a second or two for a short
+clip, so a big library takes a while; you can keep using the app, and the
+library's Look-alikes window shows how far it has got. After that, each new
+video takes a moment. Videos over ten minutes (episodes, films) are left out:
+they would take hours, and every clip taken from a film would match it.
+Fingerprints live in `.cache/lookalikes`.
 
 ### New videos while it is open
 
@@ -618,8 +655,8 @@ It is gitignored.
 `.edits` holds your saved edits. Deleting it loses the cuts you have not
 exported yet, so leave it unless you mean to.
 
-`.cache` holds the library's thumbnails and the editor's frame strips,
-waveforms and captions. It is safe to delete at any time; they are simply made
+`.cache` holds the library's thumbnails, the editor's frame strips,
+waveforms and captions, playable copies, and the look-alike fingerprints. It is safe to delete at any time; they are simply made
 again as needed.
 
 `.tools` holds whisper.cpp and its language model, once downloaded for
@@ -640,12 +677,14 @@ server/fonts.js       Fonts imported for text
 server/projects.js    Projects: videos started from pictures, kept in .edits/projects
 server/speed.js       Speed and slow-then-fast ramps for the picture and the sound
 server/dupes.js       Finds the same video already in a bucket, whatever its name
+server/lookalikes.js  Fingerprints videos to find look-alikes: other copies, and cuts
 server/arrivals.js    Watches the folder so new videos join the queue as they land
 server/localsend.js   Receives videos from a phone over LocalSend
 server/localsend-cert.js  The PC's LocalSend certificate, made once
 server/previews.js    Playable copies of videos the browser cannot play
 server/mcp.js         The app's actions as MCP tools, for Claude Code
 src/Projects.jsx      Project cards and the New project window
+src/Compare.jsx       Two look-alikes side by side, and the library's list of them
 src/App.jsx           Switches between sorting, library and editor
 src/Sorter.jsx        The sorting screen, owns its keyboard handling
 src/Player.jsx        Video stage and transport for sorting
