@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import ConfirmRemove from './ConfirmRemove.jsx'
+import Compare, { LookalikesSheet } from './Compare.jsx'
 import Thumb from './Thumb.jsx'
 import { ConfirmDeleteProject, NewProjectCard, NewProjectSheet, ProjectCard } from './Projects.jsx'
 import { Back, Check, Close, Folder, More, Music, Scissors, Trash } from './icons.jsx'
 import {
-  getProject, getState, listBucket, listProjects, moveClips, pullBucketAudio, thumbUrl, tidyInfo, tidyRun, tidyUndo, trashClips, videoUrl
+  getProject, getState, keepBoth, listBucket, listProjects, moveClips, pullBucketAudio, thumbUrl, tidyInfo, tidyRun, tidyUndo, trashClips, videoUrl
 } from './api.js'
 
 function formatSize (bytes) {
@@ -387,6 +388,8 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
   const [dropProject, setDropProject] = useState(null)
   const [selectMode, setSelectMode] = useState(false)
   const [menu, setMenu] = useState(false)
+  const [pair, setPair] = useState(null) // a look-alike pair open in Compare
+  const [alikeRound, setAlikeRound] = useState(0)
   const lastPick = useRef(null)
 
   const scroller = useRef(null)
@@ -675,6 +678,11 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
           <h1 className="libbar__title">Library</h1>
         </div>
         <div className="libbar__right">
+          {state.buckets.length > 0 && state.tools ? (
+            <button className="pill pill--sm" onClick={() => setSheet('lookalikes')} title="Videos saved twice in different ways, or cut from a longer one">
+              Look-alikes
+            </button>
+          ) : null}
           {tidy && tidy.count > 0 ? (
             <button className="pill pill--sm" onClick={() => setSheet('tidy')} title="Gather the files that are not videos into one folder">
               Tidy up {plural(tidy.count, 'other file')}
@@ -730,6 +738,32 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
           bucketId={null}
           onCancel={() => setSheet(null)}
           onCreated={(rec, b) => { setSheet(null); onPlace({ bucketId: b.id, scroll: 0 }); onOpenProject(rec, b) }}
+        />
+      ) : null}
+      {sheet === 'lookalikes' && !pair ? (
+        <LookalikesSheet refreshKey={alikeRound} onCompare={setPair} onClose={() => setSheet(null)} />
+      ) : null}
+      {pair ? (
+        <Compare
+          left={pair.a}
+          right={pair.b}
+          kind={pair.kind}
+          offset={pair.offset}
+          leftIsShorter={pair.shorter === 'a'}
+          onClose={() => setPair(null)}
+          onKeep={async (which) => {
+            if (which === 'both') {
+              await keepBoth(pair.a.id, pair.b.id)
+            } else {
+              const drop = which === 'left' ? pair.b : pair.a
+              const r = await trashClips([drop.id])
+              if (!r.trashed.length) throw new Error('Windows would not move ' + drop.name + ' to the Recycle Bin')
+              setNotice(`Moved ${drop.name} to the Recycle Bin`)
+              getState().then(onState).catch(() => {})
+            }
+            setPair(null)
+            setAlikeRound((n) => n + 1)
+          }}
         />
       ) : null}
       {sheet === 'tidy' && tidy ? (
