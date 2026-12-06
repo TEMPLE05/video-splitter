@@ -1,4 +1,6 @@
-import { newId } from './editor/model.js'
+import {
+  intoAt, newId, sourceAt
+} from './editor/model.js'
 import { useEffect, useRef, useState } from 'react'
 import Timeline from './editor/Timeline.jsx'
 import Stage, { ASPECTS } from './editor/Stage.jsx'
@@ -50,7 +52,8 @@ const cutsOf = (pieces) => pieces.map((p) => (isImage(p) ? 'i' + (p.end - p.star
 // Only a changed speed adds to the fingerprint, so older edits stay as they were.
 const speedMark = (p) => {
   const [a, b] = speedsOf(p)
-  return a === 1 && b === 1 ? '' : '@' + a + '-' + b + (p.pitch === 'shift' ? 'p' : '')
+  const shape = Array.isArray(p.curve) ? '~' + p.curve.map((q) => q.u + ':' + q.v).join(',') : ''
+  return a === 1 && b === 1 && !shape ? '' : '@' + a + '-' + b + shape + (p.pitch === 'shift' ? 'p' : '')
 }
 
 const freshEdit = (duration) => ({ pieces: initial(duration), sounds: [], look: PLAIN_LOOK, texts: [] })
@@ -863,7 +866,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
   const speedPiece = selected || (pieces.length === 1 ? pieces[0] : null)
   const tidyPiece = (p) => {
     const q = { ...p }
-    for (const k of ['speed', 'speedEnd', 'pitch', 'smooth']) if (q[k] === undefined) delete q[k]
+    for (const k of ['speed', 'speedEnd', 'curve', 'pitch', 'smooth']) if (q[k] === undefined) delete q[k]
     return q
   }
 
@@ -873,10 +876,19 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
     commitEdit({ pieces: pieces.map((p) => (p.id === speedPiece.id ? tidyPiece({ ...p, ...patch }) : p)) }, key)
   }
 
+  // Where the playhead is in the speed piece's footage (0 to 1), for the curve.
+  const speedAtPlayhead = (() => {
+    const i = speedPiece ? pieces.indexOf(speedPiece) : -1
+    if (i < 0) return null
+    const into = pb.t - offsetsOf(pieces)[i]
+    if (into < 0 || into > lengthOf(speedPiece)) return null
+    return (sourceAt(speedPiece, into) - speedPiece.start) / (speedPiece.end - speedPiece.start)
+  })()
+
   function speedEverywhere () {
     if (!speedPiece) return
-    const { speed, speedEnd, pitch, smooth } = speedPiece
-    commitEdit({ pieces: pieces.map((p) => (isImage(p) ? p : tidyPiece({ ...p, speed, speedEnd, pitch, smooth }))) })
+    const { speed, speedEnd, curve, pitch, smooth } = speedPiece
+    commitEdit({ pieces: pieces.map((p) => (isImage(p) ? p : tidyPiece({ ...p, speed, speedEnd, curve, pitch, smooth }))) })
     flash('Every clip piece now plays at this speed')
   }
 
@@ -1233,6 +1245,13 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         <SpeedPanel
           piece={speedPiece}
           count={pieces.filter((p) => !isImage(p)).length}
+          at={speedAtPlayhead}
+          onSeekTo={(u) => {
+            const i = pieces.indexOf(speedPiece)
+            if (i < 0) return
+            pb.pause()
+            pb.seek(offsetsOf(pieces)[i] + intoAt(speedPiece, speedPiece.start + u * (speedPiece.end - speedPiece.start)))
+          }}
           onChange={setSpeed}
           onAll={speedEverywhere}
           onClose={() => setPanel(null)}

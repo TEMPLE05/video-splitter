@@ -2297,3 +2297,20 @@ kbd {
 .lookalikes__text strong { color: var(--text); font-weight: 500; }
 .lookalikes__text span { overflow: hidden; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
 .lookalikes__go { flex: none; padding: 5px 12px; border: 1px solid var(--edge); border-radius: 999px; font-size: 12px; }
+
+/* ------------------------------------------------------ speed curve */
+
+/* The Speed panel grows a graph, so it is a rounded box, not a pill. */
+.ed__panel--speed { border-radius: 18px; }
+.curve { width: 100%; height: 128px; border-radius: 12px; background: rgba(0, 0, 0, 0.35); touch-action: none; user-select: none; }
+.curve svg { display: block; cursor: crosshair; }
+.curve__guide { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; stroke-dasharray: 4 4; }
+.curve__guide.is-one { stroke: rgba(255, 255, 255, 0.28); stroke-dasharray: none; }
+.curve__guide.is-edge { stroke: rgba(255, 255, 255, 0.08); stroke-dasharray: none; }
+.curve__label { fill: var(--faint); font-size: 10.5px; text-anchor: end; }
+.curve__line { fill: none; stroke: #ffc14d; stroke-width: 2; stroke-linejoin: round; }
+.curve__head { stroke: #fff; stroke-width: 1.5; pointer-events: none; }
+.curve__point { fill: #141416; stroke: #fff; stroke-width: 2; cursor: grab; }
+.curve__point:hover { fill: #2a2a2e; }
+.curve__point.is-picked { fill: #fff; }
+.curve__point:active { cursor: grabbing; }

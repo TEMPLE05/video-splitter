@@ -1,35 +1,43 @@
-/**
- * Speed, as the editor sets it on a piece: a steady speed, or a ramp from one
- * speed to another across the piece (slow then fast), with the voice kept or
- * let go high and low, and optional smooth slow motion. The maths matches
- * src/editor/model.js, which shows the same edit in the preview.
- *
- * With speed v(u) = a + (b - a)u over L seconds of footage, the time it takes
- * to play the footage up to u is the integral of L / v, which has a closed
- * form, so the picture is retimed exactly. Sound cannot follow a curve in one
- * filter, so a ramp's sound is played in short steps, each at its own steady
- * speed, which sounds the same.
- */
-export const SPEED_MIN = 0.1
-export const SPEED_MAX = 10
+import { SPEED_MAX, SPEED_MIN, cleanKnots, isSteady, knotsOf, lengthWith, partAt, spanOf, timeTo } from '../src/editor/curve.js'
 
-const clamp = (v) => Math.min(Math.max(Number(v) || 1, SPEED_MIN), SPEED_MAX)
+/**
+ * Speed, as the editor sets it on a piece: a steady speed, a ramp from one
+ * speed to another, or a curve through any number of points, with the voice
+ * kept or let go high and low, and optional smooth slow motion. The maths is
+ * src/editor/curve.js, which the editor's preview uses too.
+ *
+ * Between two points the speed changes evenly, so the time to play the
+ * footage has a closed form (see curve.js) and the picture is retimed
+ * exactly, one stretch per pair of points. Sound cannot follow a curve in one
+ * filter, so a changing speed's sound is played in short steps, each at its
+ * own steady speed, which sounds the same.
+ */
+export { SPEED_MAX, SPEED_MIN }
+
 const n6 = (v) => Number(v).toFixed(6)
 
-/** The speed settings of a piece from a request, or null at normal speed. */
+/**
+ * The speed settings of a piece from a request, or null at normal speed:
+ * { knots, a, b, steady, pitch, smooth }, a and b being the speeds at its
+ * two ends.
+ */
 export function cleanSpeed (seg) {
-  if (!seg || (seg.speed == null && seg.speedEnd == null)) return null
-  const a = clamp(seg.speed ?? 1)
-  const b = seg.speedEnd != null ? clamp(seg.speedEnd) : a
-  if (a === 1 && b === 1) return null
-  return { a, b, pitch: seg.pitch === 'shift' ? 'shift' : 'keep', smooth: Boolean(seg.smooth) && Math.min(a, b) < 1 }
+  if (!seg) return null
+  const k = Array.isArray(seg.curve) ? cleanKnots(seg.curve) : knotsOf(seg)
+  if (!k || k.every((q) => q.v === 1)) return null
+  const slowest = Math.min(...k.map((q) => q.v))
+  return {
+    knots: k,
+    a: k[0].v,
+    b: k[k.length - 1].v,
+    steady: isSteady(k),
+    pitch: seg.pitch === 'shift' ? 'shift' : 'keep',
+    smooth: Boolean(seg.smooth) && slowest < 1
+  }
 }
 
-/** Timeline seconds to play u of L seconds of footage ramping from a to b. */
-export const spanOf = (L, a, b, u = 1) => (Math.abs(b - a) < 1e-6 ? (L * u) / a : (L / (b - a)) * Math.log((a + (b - a) * u) / a))
-
 /** How long a video piece lasts in the edit. */
-export const playedLength = (p) => (p.speed ? spanOf(p.end - p.start, p.speed.a, p.speed.b) : p.end - p.start)
+export const playedLength = (p) => (p.speed ? lengthWith(p.end - p.start, p.speed.knots) : p.end - p.start)
 
 /**
  * The setpts filter that retimes a piece's picture, given how much footage
@@ -39,17 +47,28 @@ export const playedLength = (p) => (p.speed ? spanOf(p.end - p.start, p.speed.a,
 export function pictureSpeed (p, before) {
   const sp = p.speed
   if (!sp) return ''
-  if (sp.a === sp.b) return `setpts=(PTS-STARTPTS)/${n6(sp.a)},`
+  if (sp.steady) return `setpts=(PTS-STARTPTS)/${n6(sp.a)},`
   const L = p.end - p.start
+  const k = sp.knots
   const X = '((PTS-STARTPTS)*TB)'
   const Bt = before / sp.a
-  const T = spanOf(L, sp.a, sp.b)
-  const K = L / (sp.b - sp.a)
-  const R = (sp.b - sp.a) / L
-  // Before the piece at its first speed, through it on the curve, after it at its last.
-  const e = `if(lt(${X},${n6(before)}),${X}/${n6(sp.a)},` +
-    `if(lt(${X},${n6(before + L)}),${n6(Bt)}+${n6(K)}*log((${n6(sp.a)}+${n6(R)}*(${X}-${n6(before)}))/${n6(sp.a)}),` +
-    `${n6(Bt + T)}+(${X}-${n6(before + L)})/${n6(sp.b)}))`
+  // Before the piece at its first speed, through each stretch between two
+  // points on its own closed form, after it at its last speed.
+  let e = `${n6(Bt + lengthWith(L, k))}+(${X}-${n6(before + L)})/${n6(sp.b)}`
+  for (let i = k.length - 1; i >= 1; i--) {
+    const a = k[i - 1]
+    const b = k[i]
+    const Ls = L * (b.u - a.u)
+    if (Ls <= 1e-9) continue
+    const s0 = before + L * a.u // where this stretch starts in the input
+    const t0 = Bt + timeTo(L, k, a.u) // and on the timeline
+    const into = `(${X}-${n6(s0)})`
+    const here = Math.abs(b.v - a.v) < 1e-6
+      ? `${n6(t0)}+${into}/${n6(a.v)}`
+      : `${n6(t0)}+${n6(Ls / (b.v - a.v))}*log((${n6(a.v)}+${n6((b.v - a.v) / Ls)}*${into})/${n6(a.v)})`
+    e = `if(lt(${X},${n6(s0 + Ls)}),${here},${e})`
+  }
+  e = `if(lt(${X},${n6(before)}),${X}/${n6(sp.a)},${e})`
   return `setpts='(${e})/TB',`
 }
 
@@ -77,16 +96,16 @@ function tempo (k, pitch, rate) {
 export function soundSpeed (p, input, output, before, after, rate, tag) {
   const sp = p.speed
   if (!sp) return `${input}anull${output}`
-  if (sp.a === sp.b) return `${input}${tempo(sp.a, sp.pitch, rate)}${output}`
-  // Steps: the footage before at the first speed, the ramp in pieces of
+  if (sp.steady) return `${input}${tempo(sp.a, sp.pitch, rate)}${output}`
+  // Steps: the footage before at the first speed, the curve in pieces of
   // about a quarter second each, the footage after at the last speed.
   const L = p.end - p.start
-  const T = spanOf(L, sp.a, sp.b)
-  const n = Math.min(60, Math.max(4, Math.ceil(T / 0.25)))
+  const T = lengthWith(L, sp.knots)
+  const n = Math.min(120, Math.max(4, Math.ceil(T / 0.25)))
   const steps = []
   if (before > 0.001) steps.push({ s0: 0, s1: before, k: sp.a })
   // Equal timeline steps, so each one's footage follows from the curve.
-  const srcAt = (t) => (Math.abs(sp.b - sp.a) < 1e-6 ? t * sp.a : (sp.a * (Math.exp((t * (sp.b - sp.a)) / L) - 1)) / (sp.b - sp.a)) * L
+  const srcAt = (t) => partAt(L, sp.knots, t) * L
   for (let i = 0; i < n; i++) {
     const t0 = (T * i) / n
     const t1 = (T * (i + 1)) / n
@@ -111,6 +130,8 @@ export function intoOf (p, source) {
   if (!sp) return source - p.start
   const L = p.end - p.start
   if (source <= p.start) return (source - p.start) / sp.a
-  if (source >= p.end) return spanOf(L, sp.a, sp.b) + (source - p.end) / sp.b
-  return spanOf(L, sp.a, sp.b, (source - p.start) / L)
+  if (source >= p.end) return lengthWith(L, sp.knots) + (source - p.end) / sp.b
+  return timeTo(L, sp.knots, (source - p.start) / L)
 }
+
+

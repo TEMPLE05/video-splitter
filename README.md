@@ -444,14 +444,22 @@ switch between one video and separate parts in the export window at any time.
 ### Speed
 
 **Speed** changes how fast a piece plays: select it on the timeline (or just
-open Speed if the edit is one piece) and drag the slider, from 0.1x slow motion
-to 10x. The middle is normal speed, and 0.5x and 2x sit the same distance
+open Speed if the edit is one piece). **Steady** is one speed for the whole
+piece: drag the slider, from 0.1x slow motion to 10x. The middle is normal speed, and 0.5x and 2x sit the same distance
 either side. The piece gets shorter or longer on the timeline to match, and
 its label shows the speed.
 
-- **Slow then fast** ramps the speed smoothly across the piece, from the
-  **Starts at** speed to the **Ends at** speed. Split a ramped piece and each
-  half carries on the same ramp.
+- **Curve** lets the speed change as the piece plays: slow on the big moment,
+  fast in between. A graph shows the piece from left to right and the speed
+  from bottom (0.1x) to top (10x), with normal speed through the middle. Drag a
+  point up for faster or down for slower, and sideways to move it; the speed
+  glides from one point to the next. **+ Add point** adds one where the
+  playhead is (or double-click the graph), **− Delete point** removes the one
+  you chose, and clicking the graph moves the playhead there. **Ready-made
+  curves** (slow in the middle, slow start, slow finish, speeding up, quick
+  flashes) give you a start to drag about. The new length shows as you drag,
+  the preview plays the curve, and the export matches it exactly. Split a
+  curved piece and each half carries on the same curve.
 - **Voice.** **Sounds normal** keeps voices sounding like themselves at any
   speed. **Chipmunk / deep** lets them go high when sped up and low when
   slowed down.
@@ -761,6 +769,7 @@ src/Thumb.jsx         Thumbnail loader, capped at three requests at once
 src/ConfirmRemove.jsx Checks a bucket's contents before allowing removal
 src/Editor.jsx        The editor screen and its tools
 src/editor/model.js   The edit as a list of pieces, and the operations on it
+src/editor/curve.js   Speed curves: the maths the preview and the export share
 src/editor/Timeline.jsx    Canvas timeline: frames, waveform, trimming, moving, cuts
 src/editor/usePlayback.js  Plays the edit: two players, clips, pictures, transitions, song
 src/editor/Stage.jsx  The picture as exported: crop, canvas, fill, blends, text

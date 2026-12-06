@@ -15,7 +15,8 @@
 import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import * as z from 'zod/v4'
-import { TRANSITIONS, initial, isImage, newId, speedsOf, speedFields, total } from '../src/editor/model.js'
+import { TRANSITIONS, curveOf, initial, isImage, newId, speedsOf, speedFields, total } from '../src/editor/model.js'
+import { cleanKnots } from '../src/editor/curve.js'
 import { CAPTION_LOOK, FONTS, IN_ANIMS, LOOP_ANIMS, OUT_ANIMS, STYLES, captionChunks } from '../src/editor/text.js'
 
 const BASE = (process.env.VIDEOSPLITTER_URL || 'http://127.0.0.1:5174').replace(/\/+$/, '')
@@ -106,7 +107,11 @@ const segmentsOf = (pieces, mainId) => pieces.map((p) => {
 const soundsOf = (sounds) => (sounds || []).map((x) => ({ id: x.media, at: x.at, from: x.from, len: x.len, volume: x.volume }))
 
 // The same fingerprint the editor keeps, to know the captions match the cuts.
-const speedMark = (p) => { const [a, b] = speedsOf(p); return a === 1 && b === 1 ? '' : '@' + a + '-' + b + (p.pitch === 'shift' ? 'p' : '') }
+const speedMark = (p) => {
+  const [a, b] = speedsOf(p)
+  const shape = Array.isArray(p.curve) ? '~' + p.curve.map((q) => q.u + ':' + q.v).join(',') : ''
+  return a === 1 && b === 1 && !shape ? '' : '@' + a + '-' + b + shape + (p.pitch === 'shift' ? 'p' : '')
+}
 const cutsOf = (pieces) => pieces.map((p) => (isImage(p) ? 'i' + (p.end - p.start).toFixed(2) : (p.src || '') + p.start.toFixed(2) + '-' + p.end.toFixed(2) + speedMark(p))).join('|')
 
 const isBlur = (x) => x && x.kind === 'blur'
@@ -118,7 +123,8 @@ function describeEdit (edit, extra) {
   edit.pieces.forEach((p, i) => {
     if (isImage(p)) { lines.push(`  ${i + 1}. picture ${p.image} for ${(p.end - p.start).toFixed(1)} s`); return }
     const [a, b] = speedsOf(p)
-    const speed = a === 1 && b === 1 ? '' : a === b ? ` · ${a}× speed` : ` · ${a}→${b}× speed`
+    const k = curveOf(p)
+    const speed = !k ? '' : k.length > 2 ? ` · speed curve ${k.map((q) => `${Math.round(q.u * 100)}%:${q.v}×`).join(' ')}` : a === b ? ` · ${a}× speed` : ` · ${a}→${b}× speed`
     const tr = p.transition ? ` · ${p.transition.type} transition in` : ''
     lines.push(`  ${i + 1}. ${clock(p.start)}–${clock(p.end)}${p.src ? ' of ' + nameOf(p.src) : ''}${speed}${tr} (id ${p.id})`)
   })
@@ -156,6 +162,10 @@ const PieceIn = z.object({
   end: z.number().min(0).describe('Seconds into the clip where this piece ends'),
   speed: z.number().min(0.1).max(10).optional().describe('Playback speed: 1 is normal, 2 twice as fast, 0.5 half'),
   speedEnd: z.number().min(0.1).max(10).optional().describe('With speed, ramps from speed to speedEnd across the piece (slow then fast)'),
+  curve: z.array(z.object({
+    at: z.number().min(0).max(1).describe('How far through the piece: 0 its start, 1 its end'),
+    speed: z.number().min(0.1).max(10)
+  })).min(2).max(40).optional().describe('A speed curve instead of speed/speedEnd: points along the piece, the speed gliding evenly between them. Example, slow in the middle: [{at:0,speed:1.5},{at:0.4,speed:1.5},{at:0.5,speed:0.3},{at:0.6,speed:1.5},{at:1,speed:1.5}]'),
   pitch: z.enum(['keep', 'shift']).optional().describe("'shift' lets the voice go chipmunk or deep with the speed; default keeps it natural"),
   smooth: z.boolean().optional().describe('Smooth slow motion (made-up in-between frames) when slower than normal'),
   transition: z.object({
@@ -213,7 +223,13 @@ function cleanPieces (list, duration) {
     if (end - p.start < 0.05) throw new Error(`Piece ${i + 1} is shorter than 0.05 s`)
     const out = { id: newId(), start: p.start, end }
     if (p.src) out.src = p.src
-    if (p.speed != null && (p.speed !== 1 || (p.speedEnd != null && p.speedEnd !== 1))) {
+    const curve = p.curve ? cleanKnots(p.curve.map((q) => ({ u: q.at, v: q.speed }))) : null
+    if (curve && curve.some((q) => q.v !== 1)) {
+      out.curve = curve
+      out.speed = curve[0].v
+      if (p.pitch === 'shift') out.pitch = 'shift'
+      if (p.smooth && Math.min(...curve.map((q) => q.v)) < 1) out.smooth = true
+    } else if (p.speed != null && (p.speed !== 1 || (p.speedEnd != null && p.speedEnd !== 1))) {
       out.speed = p.speed
       if (p.speedEnd != null && p.speedEnd !== p.speed) out.speedEnd = p.speedEnd
       if (p.pitch === 'shift') out.pitch = 'shift'

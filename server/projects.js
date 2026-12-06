@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { cleanSpeed, spanOf } from './speed.js'
+import { cleanSpeed, playedLength } from './speed.js'
 
 /**
  * Projects: edits that start from nothing rather than from one clip. A video
@@ -41,7 +41,7 @@ export function mountProjects (app, { ROOT, wrap, httpError, getConfig }) {
       savedAt: rec.savedAt || rec.createdAt,
       length: pieces.reduce((t, p) => {
         const sp = p.kind === 'image' ? null : cleanSpeed(p)
-        return t + (sp ? spanOf(p.end - p.start, sp.a, sp.b) : p.end - p.start)
+        return t + playedLength({ start: p.start, end: p.end, speed: sp })
       }, 0),
       cover: first ? (first.kind === 'image' ? { image: first.image } : { clip: first.src }) : null
     }

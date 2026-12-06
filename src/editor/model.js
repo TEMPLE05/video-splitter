@@ -12,39 +12,34 @@
  * what makes undo a matter of keeping old lists.
  */
 
+import { isSteady, knotsOf, lengthWith, partAt, sliceKnots, speedAt, timeTo } from './curve.js'
+
 // Random rather than counted: saved edits come back with their own ids, and a
 // counter restarting at 1 would hand out ones already in use.
 export const newId = () => 'p' + Math.random().toString(36).slice(2, 10)
 
 /**
  * Speed. A piece plays at `speed` (1 when unset). With `speedEnd` it ramps
- * evenly from one to the other across its footage, slow then fast, as CapCut
- * does. Pictures have no speed. `start` and `end` stay in source time; only
- * how long the piece lasts on the timeline changes, so a 4 second stretch at
- * 2x takes 2 seconds. Must match the server, which renders it.
- *
- * With speed v(u) = a + (b - a)u over the footage (u from 0 to 1, L seconds
- * of it), the timeline time to reach u is the integral of L / v, which has a
- * closed form both ways, so nothing here is approximated.
+ * evenly from one to the other across its footage; with `curve` (a list of
+ * points, see curve.js) the speed follows the curve. Pictures have no speed.
+ * `start` and `end` stay in source time; only how long the piece lasts on
+ * the timeline changes, so a 4 second stretch at 2x takes 2 seconds. The
+ * maths lives in curve.js, which the server shares, so the preview and the
+ * export always agree.
  */
-export const SPEED_MIN = 0.1
-export const SPEED_MAX = 10
-const clampSpeed = (v) => Math.min(Math.max(Number(v) || 1, SPEED_MIN), SPEED_MAX)
-const hasSpeed = (p) => !isImage(p) && ((p.speed != null && p.speed !== 1) || p.speedEnd != null)
-export function speedsOf (p) {
-  if (!hasSpeed(p)) return [1, 1]
-  const a = clampSpeed(p.speed ?? 1)
-  return [a, p.speedEnd != null ? clampSpeed(p.speedEnd) : a]
-}
-// Timeline seconds to play u of L seconds of footage ramping a to b.
-const spanOf = (L, a, b, u) => (Math.abs(b - a) < 1e-6 ? (L * u) / a : (L / (b - a)) * Math.log((a + (b - a) * u) / a))
+export { SPEED_MIN, SPEED_MAX } from './curve.js'
+const knotsOfPiece = (p) => (isImage(p) ? null : knotsOf(p))
 
-export const lengthOf = (p) => {
-  const L = p.end - p.start
-  if (!hasSpeed(p)) return L
-  const [a, b] = speedsOf(p)
-  return spanOf(L, a, b, 1)
+/** The speed at the start and at the end of a piece ([1, 1] at normal speed). */
+export function speedsOf (p) {
+  const k = knotsOfPiece(p)
+  return k ? [k[0].v, k[k.length - 1].v] : [1, 1]
 }
+
+/** A piece's speed points, or null at normal speed. */
+export const curveOf = knotsOfPiece
+
+export const lengthOf = (p) => lengthWith(p.end - p.start, knotsOfPiece(p))
 
 /**
  * Where in the piece's footage it is `into` seconds after the piece begins on
@@ -52,43 +47,45 @@ export const lengthOf = (p) => {
  * cut) it carries on at the speed of that edge.
  */
 export function sourceAt (p, into) {
-  if (!hasSpeed(p)) return p.start + into
-  const [a, b] = speedsOf(p)
+  const k = knotsOfPiece(p)
+  if (!k) return p.start + into
   const L = p.end - p.start
-  const len = spanOf(L, a, b, 1)
-  if (into <= 0) return p.start + into * a
-  if (into >= len) return p.end + (into - len) * b
-  const u = Math.abs(b - a) < 1e-6 ? (into * a) / L : (a * (Math.exp((into * (b - a)) / L) - 1)) / (b - a)
-  return p.start + u * L
+  const len = lengthWith(L, k)
+  if (into <= 0) return p.start + into * k[0].v
+  if (into >= len) return p.end + (into - len) * k[k.length - 1].v
+  return p.start + partAt(L, k, into) * L
 }
 
 /** The other way: how far into the piece, on the timeline, a source moment is. */
 export function intoAt (p, source) {
-  if (!hasSpeed(p)) return source - p.start
-  const [a, b] = speedsOf(p)
+  const k = knotsOfPiece(p)
+  if (!k) return source - p.start
   const L = p.end - p.start
-  if (source <= p.start) return (source - p.start) / a
-  if (source >= p.end) return spanOf(L, a, b, 1) + (source - p.end) / b
-  return spanOf(L, a, b, (source - p.start) / L)
+  if (source <= p.start) return (source - p.start) / k[0].v
+  if (source >= p.end) return lengthWith(L, k) + (source - p.end) / k[k.length - 1].v
+  return timeTo(L, k, (source - p.start) / L)
 }
 
 /** How fast the footage plays at a source moment of the piece. */
 export function rateAt (p, source) {
-  const [a, b] = speedsOf(p)
-  if (a === b) return a
-  const u = Math.min(Math.max((source - p.start) / (p.end - p.start), 0), 1)
-  return a + (b - a) * u
+  const k = knotsOfPiece(p)
+  if (!k) return 1
+  return speedAt(k, (source - p.start) / (p.end - p.start))
 }
 
 /**
  * The part of a piece between two source moments, keeping its speed: a ramp
- * cut in two stays one smooth ramp across both halves.
+ * or a curve cut in two stays one smooth curve across both halves.
  */
 export function slicePiece (p, from, to) {
   const out = { ...p, id: newId(), start: from, end: to }
-  if (p.speedEnd != null && hasSpeed(p)) {
-    out.speed = rateAt(p, from)
-    out.speedEnd = rateAt(p, to)
+  const k = knotsOfPiece(p)
+  if (k && !isSteady(k)) {
+    const L = p.end - p.start
+    const part = sliceKnots(k, (from - p.start) / L, (to - p.start) / L)
+    delete out.speed
+    delete out.speedEnd
+    if (part.length === 2) { out.speed = part[0].v; out.speedEnd = part[1].v; delete out.curve } else out.curve = part
   }
   return out
 }
@@ -280,7 +277,8 @@ export function parseClock (text) {
 
 /** A piece's speed settings, for sending to the server; nothing at normal speed. */
 export function speedFields (p) {
-  const [a, b] = speedsOf(p)
-  if (a === 1 && b === 1) return {}
-  return { speed: a, ...(p.speedEnd != null ? { speedEnd: b } : {}), ...(p.pitch === 'shift' ? { pitch: 'shift' } : {}), ...(p.smooth ? { smooth: true } : {}) }
+  const k = knotsOfPiece(p)
+  if (!k) return {}
+  const shape = k.length > 2 ? { curve: k } : k[1].v !== k[0].v ? { speedEnd: k[1].v } : {}
+  return { speed: k[0].v, ...shape, ...(p.pitch === 'shift' ? { pitch: 'shift' } : {}), ...(p.smooth ? { smooth: true } : {}) }
 }

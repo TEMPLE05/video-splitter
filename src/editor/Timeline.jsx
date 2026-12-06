@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatClock, isImage, lengthOf, offsets as offsetsOf, rateAt, sourceAt, speedsOf, total as totalOf } from './model.js'
+import { curveOf, formatClock, isImage, lengthOf, offsets as offsetsOf, rateAt, sourceAt, speedsOf, total as totalOf } from './model.js'
 
 /**
  * The CapCut timeline: the playhead stays in the middle and the edit slides
@@ -38,8 +38,10 @@ const FONT = "11px Roboto, 'Segoe UI', sans-serif"
 const fmtSpeed = (v) => (v >= 10 ? v.toFixed(0) : v.toFixed(v < 1 ? 2 : 1).replace(/.?0+$/, ''))
 /** " · 2x", or " · 0.5-3x" for a ramp; nothing at normal speed. */
 const speedLabel = (piece) => {
+  const k = curveOf(piece)
+  if (!k) return ''
+  if (k.length > 2) return ' · curve'
   const [a, b] = speedsOf(piece)
-  if (a === 1 && b === 1) return ''
   return ' · ' + (a === b ? fmtSpeed(a) : fmtSpeed(a) + '→' + fmtSpeed(b)) + '×'
 }
 
