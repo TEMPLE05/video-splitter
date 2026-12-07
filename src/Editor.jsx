@@ -23,7 +23,7 @@ import {
   Aspect, Back, Captions, Crop, Download, Grid, Minus, Music, Pause, Photo, Play, Plus, Redo, Scissors,
   Film, Pencil, Speed, Sparkle, TextIcon, Timer, Transition, Trash, Undo, VolumeOff, VolumeOn
 } from './icons.jsx'
-import { getStrip, getWave, loadEdit, prepareVoice, probeVideo, saveEdit, saveProject, videoUrl } from './api.js'
+import { OLD_SERVER, getStrip, getWave, loadEdit, prepareVoice, probeVideo, saveEdit, saveProject, videoUrl } from './api.js'
 import { lanesOf } from './editor/Timeline.jsx'
 
 /** The first lane with room for something from a to b, as CapCut picks one. */
@@ -1140,7 +1140,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         <button className="ctl" onClick={pb.toggle} disabled={!hist} aria-label={pb.playing ? 'Pause' : 'Play'} title="Play or pause (Space)">
           {pb.playing ? <Pause /> : <Play />}
         </button>
-        {voiceBusy ? <span className="ed__busy" role="status">Preparing the voice…</span> : voiceError ? <span className="ed__busy is-bad" role="status" title={voiceError.error}>The voice could not be prepared</span> : null}
+        {voiceBusy ? <span className="ed__busy" role="status">Preparing the voice…</span> : voiceError ? <span className="ed__busy is-bad" role="status" title={voiceError.error}>{voiceError.error === OLD_SERVER ? 'Restart Video Splitter (Stop Video Splitter, then the desktop icon) to hear the voice dial' : 'The voice could not be prepared'}</span> : null}
         <span className="clock ed__clock">
           {formatClock(pb.t, true)} <span className="clock__sep">/</span> {formatClock(total, true)}
         </span>
