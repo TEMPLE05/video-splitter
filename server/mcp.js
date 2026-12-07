@@ -125,7 +125,7 @@ function describeEdit (edit, extra) {
     const [a, b] = speedsOf(p)
     const k = curveOf(p)
     const speed = !k ? '' : k.length > 2 ? ` · speed curve ${k.map((q) => `${Math.round(q.u * 100)}%:${q.v}×`).join(' ')}` : a === b ? ` · ${a}× speed` : ` · ${a}→${b}× speed`
-    const tr = p.transition ? ` · ${p.transition.type} transition in` : ''
+    const tr = (p.tone ? ` · voice ${p.tone > 0 ? '+' : ''}${p.tone} semitones` : '') + (p.transition ? ` · ${p.transition.type} transition in` : '')
     lines.push(`  ${i + 1}. ${clock(p.start)}–${clock(p.end)}${p.src ? ' of ' + nameOf(p.src) : ''}${speed}${tr} (id ${p.id})`)
   })
   const texts = (edit.texts || []).filter((x) => !isBlur(x) && !x.caption)
@@ -167,6 +167,7 @@ const PieceIn = z.object({
     speed: z.number().min(0.1).max(10)
   })).min(2).max(40).optional().describe('A speed curve instead of speed/speedEnd: points along the piece, the speed gliding evenly between them. Example, slow in the middle: [{at:0,speed:1.5},{at:0.4,speed:1.5},{at:0.5,speed:0.3},{at:0.6,speed:1.5},{at:1,speed:1.5}]'),
   pitch: z.enum(['keep', 'shift']).optional().describe("'shift' lets the voice go chipmunk or deep with the speed; default keeps it natural"),
+  tone: z.number().min(-12).max(12).optional().describe('Raises (up to 12) or lowers (down to -12) the voice in semitones, at any speed; 0 is natural'),
   smooth: z.boolean().optional().describe('Smooth slow motion (made-up in-between frames) when slower than normal'),
   transition: z.object({
     type: z.enum(Object.keys(TRANSITIONS)).describe(Object.keys(TRANSITIONS).join(', ')),
@@ -223,6 +224,7 @@ function cleanPieces (list, duration) {
     if (end - p.start < 0.05) throw new Error(`Piece ${i + 1} is shorter than 0.05 s`)
     const out = { id: newId(), start: p.start, end }
     if (p.src) out.src = p.src
+    if (p.tone) out.tone = Math.round(p.tone * 2) / 2
     const curve = p.curve ? cleanKnots(p.curve.map((q) => ({ u: q.at, v: q.speed }))) : null
     if (curve && curve.some((q) => q.v !== 1)) {
       out.curve = curve

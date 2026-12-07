@@ -10,7 +10,7 @@
  * export results must always come from the live server.
  */
 
-const CACHE = 'video-splitter-v31'
+const CACHE = 'video-splitter-v32'
 
 const SHELL = [
   '/',

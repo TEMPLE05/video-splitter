@@ -519,7 +519,7 @@ export function AudioSheet ({ video, bucket, onClose }) {
  * first time, it offers the one-off download of the program and its language
  * model; after that it just listens and returns timed words.
  */
-export function CaptionsSheet ({ video, pieces, sounds = [], clipSound = true, existing, onWords, onClose, auto }) {
+export function CaptionsSheet ({ video, pieces, sounds = [], clipSound = true, existing, onWords, onRemove, onClose, auto }) {
   const [st, setSt] = useState(null)
   const [model, setModel] = useState('base')
   // Remembered between clips: the names you keep needing are the same ones.
@@ -596,7 +596,7 @@ export function CaptionsSheet ({ video, pieces, sounds = [], clipSound = true, e
       for (;;) {
         const r = await transcribe(payload)
         if (!alive.current) return
-        if (r.state === 'done') { onWords(r.words); return }
+        if (r.state === 'done') { onWords(r.words, { clip: listenClip, sounds: listenSounds }); return }
         if (r.state === 'error') throw new Error(r.error)
         setProgress(r.progress || 0)
         await wait(400)
@@ -706,6 +706,11 @@ export function CaptionsSheet ({ video, pieces, sounds = [], clipSound = true, e
         {error ? <p className="sheet__error">{error}</p> : null}
 
         <div className="sheet__actions">
+          {existing && onRemove ? (
+            <button className="pill sheet__lead" onClick={onRemove} disabled={working} title="Removes every caption, to start again. Ctrl+Z brings them back.">
+              Remove all {existing} captions
+            </button>
+          ) : null}
           <button className="pill" onClick={onClose} disabled={working}>Cancel</button>
           <button className="pill pill--solid" onClick={go} disabled={!st || !st.supported || working}>
             <Captions size={16} />

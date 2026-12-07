@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { continuesFrom, intoAt, isImage, lengthOf, locate, offsets, rateAt, sourceAt, total, transitionWindows } from './model.js'
+import { setTone } from './voice.js'
 import { videoUrl } from '../api.js'
 
 /**
@@ -155,6 +156,8 @@ export default function usePlayback (list, committed, fps, { videoMuted, musicMu
     if (Math.abs(v.playbackRate - r) > 0.004) v.playbackRate = r
     const keep = p.pitch !== 'shift'
     if (v.preservesPitch !== keep) v.preservesPitch = keep
+    // The Voice pitch dial: raised or lowered on top of whatever the speed does.
+    setTone(v, p.tone, v.muted)
   }
   function syncRates () {
     const L = listRef.current

@@ -154,7 +154,7 @@ function TimeBox ({ value, onCommit, label }) {
   )
 }
 
-export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll, onDelete, onClose, onUndo, onRedo, onBelow, onDuplicate }) {
+export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll, onRemoveCaptions, onDelete, onClose, onUndo, onRedo, onBelow, onDuplicate }) {
   const [tab, setTab] = useState('font')
   const [, setFontsChanged] = useState(0)
   const [fontError, setFontError] = useState(null)
@@ -222,6 +222,7 @@ export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll,
         ))}
         <span className="ed__grow" />
         {item.caption && captions > 1 ? <button className="textbtn" onClick={onStyleAll}>Use this look for all {captions} captions</button> : null}
+        {item.caption && onRemoveCaptions ? <button className="textbtn textbtn--bad" onClick={onRemoveCaptions} title="Removes every caption, to start again. Ctrl+Z brings them back.">Remove all captions</button> : null}
       </div>
       {tab === 'font' ? (
         <div className="ed__textrow">
@@ -404,13 +405,14 @@ function SpeedSlider ({ label, value, onChange }) {
 }
 
 /**
- * Speed of one piece: steady, or a curve (points along the piece, each at its
- * own speed, the speed gliding between them), with the voice either kept as
- * it is or let go high and low (chipmunk and deep), and optional made-up
- * in-between frames so slow motion does not stutter.
+ * Speed of one piece: steady, or a curve (dots along the piece, each at its
+ * own speed, the speed gliding between them). Underneath, the voice: a dial
+ * that raises or lowers it at any speed, and whether it also follows the
+ * speed (faster sounds higher, like a chipmunk). Smooth slow motion makes up
+ * in-between frames so slow parts do not stutter.
  */
 export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClose }) {
-  const [picked, setPicked] = useState(null) // index of the chosen point
+  const [picked, setPicked] = useState(null) // index of the chosen dot
   const [pieceId, setPieceId] = useState(piece && piece.id)
   if (piece && piece.id !== pieceId) { setPieceId(piece.id); setPicked(null) }
   if (!piece || isImage(piece)) {
@@ -431,9 +433,9 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
   const footage = piece.end - piece.start
   const key = 'speed:' + piece.id
   const slow = knots ? Math.min(...knots.map((q) => q.v)) < 1 : false
-  const changed = Boolean(knots) || piece.pitch || piece.smooth
+  const changed = Boolean(knots) || piece.pitch || piece.smooth || piece.tone
 
-  /** A new set of points for the piece, saved as a curve. */
+  /** A new set of dots for the piece, saved as a curve. */
   const setKnots = (k, step) => onChange({ curve: tidyKnots(k), speed: undefined, speedEnd: undefined }, step)
   const shown = knots || [{ u: 0, v: 1 }, { u: 1, v: 1 }]
 
@@ -441,13 +443,12 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
     const k = shown.slice()
     let u = at != null && at > 0.01 && at < 0.99 && k.every((q) => Math.abs(q.u - at) >= 0.02) ? at : null
     if (u == null) {
-      // The middle of the widest gap between points.
+      // The middle of the widest gap between dots.
       let best = 0
       for (let i = 1; i < k.length - 1; i++) if (k[i + 1].u - k[i].u > k[best + 1].u - k[best].u) best = i
       u = (k[best].u + k[best + 1].u) / 2
     }
-    const v = speedAt(k, u)
-    k.push({ u, v })
+    k.push({ u, v: speedAt(k, u) })
     k.sort((x, y) => x.u - y.u)
     setKnots(k)
     setPicked(k.findIndex((q) => q.u === u))
@@ -460,58 +461,39 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
   }
 
   const canDelete = curved && picked != null && picked > 0 && picked < shown.length - 1
+  const length = <>Plays for <strong>{formatClock(lengthOf(piece), true)}</strong>{knots ? <> (filmed {formatClock(footage, true)})</> : null}</>
   return (
     <div className="ed__panel ed__panel--text ed__panel--speed">
       <div className="ed__textrow">
         <span className="ed__panel-label ed__nogrow">Speed</span>
-        <Choice on={!curved} onClick={() => curved && onChange({ curve: undefined, speedEnd: undefined, speed: a === 1 ? undefined : a })}>Steady</Choice>
+        <Choice on={!curved} onClick={() => curved && onChange({ curve: undefined, speedEnd: undefined, speed: a === 1 ? undefined : a })} title="One speed for the whole piece">Steady</Choice>
         <Choice
           on={curved}
           onClick={() => !curved && setKnots([0, 0.25, 0.5, 0.75, 1].map((u) => ({ u, v: a })))}
-          title="Points along the piece, each at its own speed; the speed glides between them"
+          title="Dots along the piece, each at its own speed; the speed glides from one to the next"
         >
           Curve
         </Choice>
-        <span className="ed__panel-sep" />
-        <span className="ed__panel-label ed__nogrow">Voice</span>
-        <Choice on={piece.pitch !== 'shift'} onClick={() => onChange({ pitch: undefined })} title="Sped up or slowed down, voices still sound like themselves">Sounds normal</Choice>
-        <Choice on={piece.pitch === 'shift'} onClick={() => onChange({ pitch: 'shift' })} title="Faster goes high like a chipmunk, slower goes deep">Chipmunk / deep</Choice>
-        <span className="ed__grow" />
+        {curved ? (
+          <>
+            <span className="ed__panel-sep" />
+            <button className="ed__ghost" onClick={addPoint} title="Adds a dot where the playhead is (or double-click the graph)">+ Add dot</button>
+            <button className="ed__ghost" onClick={deletePoint} disabled={!canDelete} title={canDelete ? 'Removes the chosen dot' : 'Click a dot between the two ends first'}>− Delete dot</button>
+            <span className="ed__panel-hint ed__grow">{length}</span>
+          </>
+        ) : (
+          <>
+            <SpeedSlider label="" value={a} onChange={(v) => onChange({ speed: v === 1 ? undefined : v }, key)} />
+            <span className="ed__panel-hint ed__grow">{length}</span>
+          </>
+        )}
         {changed
-          ? <button className="ed__ghost" onClick={() => { setPicked(null); onChange({ speed: undefined, speedEnd: undefined, curve: undefined, pitch: undefined, smooth: undefined }) }}>Normal speed</button>
+          ? <button className="ed__ghost" onClick={() => { setPicked(null); onChange({ speed: undefined, speedEnd: undefined, curve: undefined, pitch: undefined, tone: undefined, smooth: undefined }) }} title="Back to the speed and voice it was filmed with">Reset</button>
           : null}
         <button className="ed__go" onClick={onClose}>Done</button>
       </div>
       {curved ? (
-        <>
-          <div className="ed__textrow">
-            <button className="ed__ghost" onClick={addPoint} title="Adds a point where the playhead is (or double-click the graph)">+ Add point</button>
-            <button className="ed__ghost" onClick={deletePoint} disabled={!canDelete} title={canDelete ? 'Removes the chosen point' : 'Choose a point between the two ends first'}>− Delete point</button>
-            <select
-              className="ed__select"
-              value=""
-              onChange={(e) => { const c = CURVES.find((x) => x.id === e.target.value); if (c) { setPicked(null); setKnots(c.knots) } }}
-              aria-label="Start from a ready-made curve"
-              title="Start from a ready-made curve, then drag its points"
-            >
-              <option value="">Ready-made curves…</option>
-              {CURVES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            <span className="ed__panel-hint ed__grow">
-              {picked != null && shown[picked] ? <>This point <strong>{showSpeed(shown[picked].v)}</strong> · </> : null}
-              Plays for {formatClock(lengthOf(piece), true)} (filmed {formatClock(footage, true)})
-            </span>
-            {slow ? (
-              <Choice
-                on={Boolean(piece.smooth)}
-                onClick={() => onChange({ smooth: piece.smooth ? undefined : true })}
-                title="Makes up in-between frames on export so slow parts glide instead of stutter. Exporting takes much longer, and the preview does not show it."
-              >
-                Smooth slow motion
-              </Choice>
-            ) : null}
-            {count > 1 ? <button className="ed__ghost" onClick={onAll}>Use on every clip piece</button> : null}
-          </div>
+        <div className="curvebox">
           <CurveGraph
             knots={shown}
             at={at}
@@ -525,32 +507,124 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
               setPicked(k.findIndex((q) => q.u === u))
             }}
           />
-        </>
-      ) : (
-        <div className="ed__textrow">
-          <SpeedSlider label="Speed" value={a} onChange={(v) => onChange({ speed: v === 1 ? undefined : v }, key)} />
-          <span className="ed__panel-hint ed__grow">
-            Plays for {formatClock(lengthOf(piece), true)}{a !== 1 ? ` (filmed ${formatClock(footage, true)})` : ''}
-          </span>
-          {count > 1 ? <button className="ed__ghost" onClick={onAll}>Use on every clip piece</button> : null}
-        </div>
-      )}
-      {slow && !curved ? (
-        <div className="ed__textrow">
-          <Choice on={Boolean(piece.smooth)} onClick={() => onChange({ smooth: piece.smooth ? undefined : true })}>Smooth slow motion</Choice>
-          <span className="ed__panel-hint ed__grow">
-            {piece.smooth
-              ? 'The export makes up in-between frames so slow parts glide instead of stutter. It makes exporting much slower, and the preview does not show it.'
-              : 'Slowed footage can stutter, since the phone filmed too few frames. This makes up the in-between frames when you export.'}
-          </span>
+          <div className="curvebox__presets" aria-label="Ready-made curves">
+            {CURVES.map((c) => (
+              <button key={c.id} className="curvebox__preset" onClick={() => { setPicked(null); setKnots(c.knots) }} title={c.name + ': start from this, then drag the dots'}>
+                <CurveIcon knots={c.knots} />
+                <span>{c.name}</span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
+      <div className="ed__textrow">
+        <span className="ed__panel-label ed__nogrow">Voice</span>
+        <PitchDial value={piece.tone || 0} onChange={(t) => onChange({ tone: t || undefined }, key + ':tone')} />
+        <Choice
+          on={piece.pitch === 'shift'}
+          onClick={() => onChange({ pitch: piece.pitch === 'shift' ? undefined : 'shift' })}
+          title="Faster sounds higher and slower sounds deeper, like a chipmunk; on top of the dial"
+        >
+          Follow the speed
+        </Choice>
+        {slow ? (
+          <Choice
+            on={Boolean(piece.smooth)}
+            onClick={() => onChange({ smooth: piece.smooth ? undefined : true })}
+            title="Makes up in-between frames on export so slow parts glide instead of stutter. Exporting takes much longer, and the preview does not show it."
+          >
+            Smooth slow motion
+          </Choice>
+        ) : null}
+        <span className="ed__grow" />
+        {count > 1 ? <button className="ed__ghost" onClick={onAll} title="Copies this speed and voice to every clip piece">Use on every piece</button> : null}
+      </div>
     </div>
   )
 }
 
-// The graph's speed axis is a log scale, like the slider: 1x in the middle,
-// 10x at the top, 0.1x at the bottom. Close to 1x a point snaps to 1x.
+/** What the dial says: natural, or how far higher or deeper. */
+const toneWords = (t) => (!t ? 'Natural' : `${t > 0 ? '+' : '−'}${Math.abs(t)} ${t > 0 ? 'higher' : 'deeper'}`)
+
+/**
+ * The Voice pitch dial: a knob from a full octave deeper (12 steps, left) to
+ * a full octave higher (right), natural at the top. Drag up or right to turn
+ * it up, scroll, or use the arrow keys; double-click puts it back to natural.
+ */
+function PitchDial ({ value, onChange }) {
+  const drag = useRef(null)
+  const set = (v) => onChange(Math.min(Math.max(Math.round(v * 2) / 2, -12), 12))
+  const angle = (value / 12) * 135
+  return (
+    <span className="dial">
+      <svg
+        className="dial__knob"
+        width="34"
+        height="34"
+        viewBox="-17 -17 34 34"
+        role="slider"
+        tabIndex={0}
+        aria-label="Voice pitch"
+        aria-valuemin={-12}
+        aria-valuemax={12}
+        aria-valuenow={value}
+        aria-valuetext={toneWords(value)}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, v: value } }}
+        onPointerMove={(e) => {
+          const d = drag.current
+          if (!d) return
+          set(d.v + ((e.clientX - d.x) - (e.clientY - d.y)) / 8)
+        }}
+        onPointerUp={() => { drag.current = null }}
+        onPointerCancel={() => { drag.current = null }}
+        onDoubleClick={() => onChange(0)}
+        onWheel={(e) => { e.preventDefault(); set(value + (e.deltaY < 0 ? 0.5 : -0.5)) }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); set(value + 0.5) }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); set(value - 0.5) }
+          if (e.key === '0') { e.stopPropagation(); onChange(0) }
+        }}
+      >
+        <title>Drag up for a higher voice, down for deeper. Double-click for natural.</title>
+        <path className="dial__track" d={arc(-135, 135)} />
+        {value ? <path className={'dial__fill' + (value < 0 ? ' is-low' : '')} d={value > 0 ? arc(0, angle) : arc(angle, 0)} /> : null}
+        <circle className="dial__body" r="10" />
+        <line className="dial__mark" x1="0" y1="0" x2={Math.sin((angle * Math.PI) / 180) * 8} y2={-Math.cos((angle * Math.PI) / 180) * 8} />
+      </svg>
+      <span className={'dial__value' + (value ? ' is-on' : '')}>{toneWords(value)}</span>
+    </span>
+  )
+}
+
+/** An arc around the dial from one angle to another (degrees, 0 at the top). */
+function arc (from, to) {
+  const r = 14
+  const pt = (deg) => [Math.sin((deg * Math.PI) / 180) * r, -Math.cos((deg * Math.PI) / 180) * r]
+  const [x0, y0] = pt(from)
+  const [x1, y1] = pt(to)
+  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`
+}
+
+/** A tiny picture of a ready-made curve. */
+function CurveIcon ({ knots }) {
+  const W = 40
+  const H = 22
+  const y = (v) => 2 + (1 - (Math.log10(v) + 1) / 2) * (H - 4)
+  const pts = []
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24
+    pts.push(`${(2 + u * (W - 4)).toFixed(1)},${y(speedAt(knots, u)).toFixed(1)}`)
+  }
+  return (
+    <svg className="curvebox__icon" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      <line x1="2" x2={W - 2} y1={y(1)} y2={y(1)} />
+      <polyline points={pts.join(' ')} />
+    </svg>
+  )
+}
+
+// The graph's speed axis is a log scale, like the slider: normal in the
+// middle, 10x at the top, 0.1x at the bottom. Close to 1x a dot snaps to 1x.
 const GRAPH_H = 128
 const GRAPH_PAD = 14
 const GRAPH_LEFT = 42 // room for the speed labels
@@ -562,14 +636,15 @@ const vOf = (y, h) => {
 }
 
 /**
- * The curve: the piece's footage left to right, speed bottom to top. Drag a
- * point up or down to change its speed, sideways to move it; the two ends
- * stay at the ends. Click the graph to move the playhead there; double-click
- * to add a point.
+ * The curve: the piece from its start (left) to its end (right), the speed
+ * from slower (bottom) to faster (top). Drag a dot up or down to change its
+ * speed, sideways to move it; the two ends stay at the ends. Click the graph
+ * to move the playhead there; double-click to add a dot.
  */
 function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
   const box = useRef(null)
   const [w, setW] = useState(600)
+  const [dragging, setDragging] = useState(false)
   const drag = useRef(null)
   const drags = useRef(0)
   useEffect(() => {
@@ -607,6 +682,7 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
     onPick(i)
     drags.current++
     drag.current = { i, n: drags.current }
+    setDragging(true)
   }
 
   function move (e) {
@@ -616,12 +692,13 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
     const k = knots.map((q) => ({ ...q }))
     const last = k.length - 1
     k[d.i].v = vOf(y, h)
-    // The ends stay at the ends; a middle point stays between its neighbours.
+    // The ends stay at the ends; a middle dot stays between its neighbours.
     if (d.i > 0 && d.i < last) k[d.i].u = Math.min(Math.max(uOf(x), k[d.i - 1].u + 0.01), k[d.i + 1].u - 0.01)
     onChange(k, d.n)
   }
 
-  const up = () => { drag.current = null }
+  const up = () => { drag.current = null; setDragging(false) }
+  const chosen = picked != null ? knots[picked] : null
 
   return (
     <div className="curve" ref={box}>
@@ -643,6 +720,11 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
             <text className="curve__label" x={x0 - 8} y={yOf(v, h) + 4}>{v}×</text>
           </g>
         ))}
+        <text className="curve__word" x={x1 - 4} y={GRAPH_PAD + 12} textAnchor="end">Faster ↑</text>
+        <text className="curve__word" x={x1 - 4} y={yOf(1, h) - 5} textAnchor="end">Normal</text>
+        <text className="curve__word" x={x1 - 4} y={h - GRAPH_PAD - 4} textAnchor="end">Slower ↓</text>
+        <text className="curve__word" x={x0 + 4} y={h - 3}>start</text>
+        <text className="curve__word" x={(x0 + x1) / 2} y={h - 3} textAnchor="middle">drag a dot up to speed up, down to slow down</text>
         <polyline className="curve__line" points={pts.join(' ')} />
         {at != null && at >= 0 && at <= 1 ? <line className="curve__head" x1={xOf(at)} x2={xOf(at)} y1={4} y2={h - 4} /> : null}
         {knots.map((q, i) => (
@@ -653,10 +735,19 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
             cy={yOf(q.v, h)}
             r={picked === i ? 8 : 7}
             onPointerDown={(e) => down(e, i)}
-          >
-            <title>{showSpeed(q.v)}</title>
-          </circle>
+          />
         ))}
+        {chosen ? (
+          // The chosen dot's speed, beside it, above or below so it stays in view.
+          <text
+            className={'curve__speed' + (dragging ? ' is-live' : '')}
+            x={Math.min(Math.max(xOf(chosen.u), x0 + 20), x1 - 20)}
+            y={yOf(chosen.v, h) < 30 ? yOf(chosen.v, h) + 24 : yOf(chosen.v, h) - 14}
+            textAnchor="middle"
+          >
+            {showSpeed(chosen.v)}
+          </text>
+        ) : null}
       </svg>
     </div>
   )

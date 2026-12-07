@@ -452,23 +452,27 @@ its label shows the speed.
 - **Curve** lets the speed change as the piece plays: slow on the big moment,
   fast in between. A graph shows the piece from left to right and the speed
   from bottom (0.1x) to top (10x), with normal speed through the middle. Drag a
-  point up for faster or down for slower, and sideways to move it; the speed
-  glides from one point to the next. **+ Add point** adds one where the
-  playhead is (or double-click the graph), **− Delete point** removes the one
-  you chose, and clicking the graph moves the playhead there. **Ready-made
-  curves** (slow in the middle, slow start, slow finish, speeding up, quick
-  flashes) give you a start to drag about. The new length shows as you drag,
+  dot up for faster or down for slower, and sideways to move it; its speed
+  shows beside it as you drag, and the speed glides from one dot to the next.
+  **+ Add dot** adds one where the playhead is (or double-click the graph),
+  **− Delete dot** removes the one you chose, and clicking the graph moves the
+  playhead there. The **ready-made curves** beside the graph (slow in the
+  middle, slow start, slow finish, speeding up, quick flashes), each shown as
+  a little picture of its shape, give you a start to drag about. The new length shows as you drag,
   the preview plays the curve, and the export matches it exactly. Split a
   curved piece and each half carries on the same curve.
-- **Voice.** **Sounds normal** keeps voices sounding like themselves at any
-  speed. **Chipmunk / deep** lets them go high when sped up and low when
-  slowed down.
+- **Voice pitch** is a dial: turn it right for a higher voice (chipmunk), left
+  for a deeper one, up to an octave either way, at any speed, even normal
+  speed. Drag it, scroll on it or use the arrow keys; double-click puts it back
+  to **Natural**. **Follow the speed** adds the classic effect on top: faster
+  sounds higher, slower sounds deeper. The preview plays the voice as set, and
+  the export matches it.
 - **Smooth slow motion**, offered when a piece is slowed down, makes up
   in-between frames in the export so slow footage glides instead of
   stuttering. It makes exporting much slower, and the preview does not show
   it.
-- **Use on every clip piece** copies the speed to all of them; **Normal
-  speed** puts a piece back as it was filmed.
+- **Use on every piece** copies the speed and voice to all of them;
+  **Reset** puts a piece back as it was filmed.
 
 Captions listen to the edit at its speeds, so they stay in step.
 
@@ -549,9 +553,14 @@ preview.
 at a time, the way TikTok and CapCut show them. They are violet bars on the
 timeline.
 
-- **Make your cuts first.** Captions are timed to the edit as it is when you
-  make them. If you split, delete, trim or move pieces afterwards, a notice
-  says the captions may be out of step and offers to make them again.
+- **They follow your edits.** Each word remembers the moment of the clip it
+  was heard in, so change the speed, use a speed curve, trim, split, move or
+  delete pieces afterwards and the captions move with the footage: slowed
+  words stay up longer, and words in a part you cut out go (put the part back
+  and they come back). Words you fixed by hand stay fixed. Captions made from
+  an added sound, such as a voice-over, follow that sound instead.
+- **Remove all captions**, in the Captions window or the panel of any
+  caption, clears them all to start again; `Ctrl`+`Z` brings them back.
 - **Check them before you export.** Speech recognition gets names and unusual
   words wrong sometimes. Click any caption, on the picture or the timeline, to
   fix a word. Nothing is final until you export, and the export window reminds
@@ -770,6 +779,8 @@ src/ConfirmRemove.jsx Checks a bucket's contents before allowing removal
 src/Editor.jsx        The editor screen and its tools
 src/editor/model.js   The edit as a list of pieces, and the operations on it
 src/editor/curve.js   Speed curves: the maths the preview and the export share
+src/editor/follow.js  Captions that follow the video when speeds and cuts change
+src/editor/voice.js   The Voice pitch dial in the preview (public/pitch-worklet.js)
 src/editor/Timeline.jsx    Canvas timeline: frames, waveform, trimming, moving, cuts
 src/editor/usePlayback.js  Plays the edit: two players, clips, pictures, transitions, song
 src/editor/Stage.jsx  The picture as exported: crop, canvas, fill, blends, text

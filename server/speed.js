@@ -18,13 +18,18 @@ const n6 = (v) => Number(v).toFixed(6)
 
 /**
  * The speed settings of a piece from a request, or null at normal speed:
- * { knots, a, b, steady, pitch, smooth }, a and b being the speeds at its
- * two ends.
+ * { knots, a, b, steady, pitch, tone, smooth }, a and b being the speeds at
+ * its two ends, tone the voice raised or lowered in semitones (-12 to 12).
  */
 export function cleanSpeed (seg) {
   if (!seg) return null
-  const k = Array.isArray(seg.curve) ? cleanKnots(seg.curve) : knotsOf(seg)
-  if (!k || k.every((q) => q.v === 1)) return null
+  const tone = toneOf(seg)
+  let k = Array.isArray(seg.curve) ? cleanKnots(seg.curve) : knotsOf(seg)
+  if (!k || k.every((q) => q.v === 1)) {
+    // Normal speed, but the voice raised or lowered: still needs its sound redone.
+    if (!tone) return null
+    k = [{ u: 0, v: 1 }, { u: 1, v: 1 }]
+  }
   const slowest = Math.min(...k.map((q) => q.v))
   return {
     knots: k,
@@ -32,6 +37,7 @@ export function cleanSpeed (seg) {
     b: k[k.length - 1].v,
     steady: isSteady(k),
     pitch: seg.pitch === 'shift' ? 'shift' : 'keep',
+    tone,
     smooth: Boolean(seg.smooth) && slowest < 1
   }
 }
@@ -75,17 +81,34 @@ export function pictureSpeed (p, before) {
 /** Made-up in-between frames for smooth slow motion; empty when not asked for. */
 export const smoothFrames = (p, fps) => (p.speed && p.speed.smooth ? `minterpolate=fps=${fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,` : '')
 
-/** One steady change of speed for sound at `rate` samples a second. */
-function tempo (k, pitch, rate) {
-  if (Math.abs(k - 1) < 1e-4) return 'anull'
-  if (pitch === 'shift') return `asetrate=${Math.max(1000, Math.round(rate * k))},aresample=${rate}`
-  // atempo takes 0.5 to 2 at a time on older FFmpeg, so bigger changes chain.
+/** The voice raised or lowered, in semitones, from a request: -12 to 12. */
+export const toneOf = (seg) => {
+  const t = Math.round((Number(seg && seg.tone) || 0) * 2) / 2
+  return Math.min(Math.max(t, -12), 12)
+}
+
+/** Faster or slower without touching the pitch; atempo takes 0.5 to 2 at a time, so bigger changes chain. */
+function atempo (k) {
+  if (Math.abs(k - 1) < 1e-4) return ''
   const parts = []
   let r = k
   while (r > 2) { parts.push(2); r /= 2 }
   while (r < 0.5) { parts.push(0.5); r /= 0.5 }
   parts.push(r)
   return parts.map((x) => `atempo=${n6(x)}`).join(',')
+}
+
+/**
+ * One steady change for sound at `rate` samples a second: speed k, the voice
+ * following the speed or not (`pitch`), and raised or lowered by `tone`
+ * semitones. Playing the sound faster by P raises it by P; atempo then puts
+ * the speed right without moving the pitch again.
+ */
+function tempo (k, pitch, rate, tone = 0) {
+  const P = (pitch === 'shift' ? k : 1) * 2 ** (tone / 12)
+  if (Math.abs(P - 1) < 1e-4) return atempo(k) || 'anull'
+  const rest = atempo(k / P)
+  return `asetrate=${Math.max(1000, Math.round(rate * P))},aresample=${rate}` + (rest ? ',' + rest : '')
 }
 
 /**
@@ -96,7 +119,7 @@ function tempo (k, pitch, rate) {
 export function soundSpeed (p, input, output, before, after, rate, tag) {
   const sp = p.speed
   if (!sp) return `${input}anull${output}`
-  if (sp.steady) return `${input}${tempo(sp.a, sp.pitch, rate)}${output}`
+  if (sp.steady) return `${input}${tempo(sp.a, sp.pitch, rate, sp.tone)}${output}`
   // Steps: the footage before at the first speed, the curve in pieces of
   // about a quarter second each, the footage after at the last speed.
   const L = p.end - p.start
@@ -118,7 +141,7 @@ export function soundSpeed (p, input, output, before, after, rate, tag) {
   const outs = steps.map((_, j) => `[sq${tag}_${j}]`)
   const parts = [`${input}asetpts=PTS-STARTPTS,asplit=${steps.length}${labels.join('')}`]
   steps.forEach((st, j) => {
-    parts.push(`${labels[j]}atrim=start=${n6(st.s0)}:end=${n6(st.s1)},asetpts=PTS-STARTPTS,${tempo(st.k, sp.pitch, rate)}${outs[j]}`)
+    parts.push(`${labels[j]}atrim=start=${n6(st.s0)}:end=${n6(st.s1)},asetpts=PTS-STARTPTS,${tempo(st.k, sp.pitch, rate, sp.tone)}${outs[j]}`)
   })
   parts.push(`${outs.join('')}concat=n=${steps.length}:v=0:a=1${output}`)
   return parts.join(';')

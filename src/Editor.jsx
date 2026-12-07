@@ -1,6 +1,7 @@
 import {
   intoAt, newId, sourceAt
 } from './editor/model.js'
+import { follow, pinCaption } from './editor/follow.js'
 import { useEffect, useRef, useState } from 'react'
 import Timeline from './editor/Timeline.jsx'
 import Stage, { ASPECTS } from './editor/Stage.jsx'
@@ -367,8 +368,10 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
   function commitEdit (patch, key) {
     setHist((h) => {
       const at = Date.now()
-      if (key && h.key === key && at - h.at < 1500) return { ...h, present: { ...h.present, ...patch }, at }
-      return { past: [...h.past, h.present].slice(-HISTORY), present: { ...h.present, ...patch }, future: [], key, at }
+      // Captions follow the video: a change of speed, cuts or sounds moves them too.
+      const present = follow({ ...h.present, ...patch }, h.present, video.id)
+      if (key && h.key === key && at - h.at < 1500) return { ...h, present, at }
+      return { past: [...h.past, h.present].slice(-HISTORY), present, future: [], key, at }
     })
   }
 
@@ -824,6 +827,14 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
       ? (blurDraw.more ? { mode: 'draw', shape: 'pencil', size: blurDraw.size } : { mode: 'edit' })
       : null
 
+  /** Every caption gone at once, to start them again; one step to undo. */
+  function removeCaptions () {
+    const n = (edit.texts || []).filter((x) => x.caption).length
+    commitEdit({ texts: (edit.texts || []).filter((x) => !x.caption), offCaptions: [], captionsFor: undefined })
+    selectText(null)
+    flash(`Removed ${n} ${n === 1 ? 'caption' : 'captions'}. Ctrl+Z brings them back.`)
+  }
+
   /** The style of one caption, copied to every caption. */
   function styleAllCaptions (from) {
     const look = captionStyleOf(from)
@@ -831,7 +842,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
     flash('Every caption now looks and moves like this one')
   }
 
-  function setCaptions (words) {
+  function setCaptions (words, listen) {
     const chunks = captionChunks(words).filter((c) => c.start < total)
     const keep = (edit.texts || []).filter((x) => !x.caption)
     // A caption style already chosen carries over to the new captions.
@@ -839,8 +850,10 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
     const style = edit.captionLook ? edit.captionLook : was
       ? captionStyleOf(was)
       : CAPTION_LOOK
-    const made = chunks.map((c) => ({ id: newId(), caption: true, text: c.text, start: c.start, end: Math.min(c.end, total), words: c.words, ...CAPTION_LOOK, ...style }))
-    commitEdit({ texts: [...keep, ...made], captionsFor: cutsOf(pieces) })
+    // Each word is pinned to where it was heard, so the captions follow later edits.
+    const from = listen && listen.sounds ? (listen.clip ? 'auto' : 'sounds') : 'clip'
+    const made = chunks.map((c) => pinCaption({ id: newId(), caption: true, text: c.text, start: c.start, end: Math.min(c.end, total), words: c.words, ...CAPTION_LOOK, ...style }, pieces, sounds, video.id, from))
+    commitEdit({ texts: [...keep, ...made], offCaptions: [], captionsFor: cutsOf(pieces) })
     setSheet(null)
     selectText(null)
     flash(made.length
@@ -866,7 +879,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
   const speedPiece = selected || (pieces.length === 1 ? pieces[0] : null)
   const tidyPiece = (p) => {
     const q = { ...p }
-    for (const k of ['speed', 'speedEnd', 'curve', 'pitch', 'smooth']) if (q[k] === undefined) delete q[k]
+    for (const k of ['speed', 'speedEnd', 'curve', 'pitch', 'tone', 'smooth']) if (q[k] === undefined) delete q[k]
     return q
   }
 
@@ -887,8 +900,8 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
 
   function speedEverywhere () {
     if (!speedPiece) return
-    const { speed, speedEnd, curve, pitch, smooth } = speedPiece
-    commitEdit({ pieces: pieces.map((p) => (isImage(p) ? p : tidyPiece({ ...p, speed, speedEnd, curve, pitch, smooth }))) })
+    const { speed, speedEnd, curve, pitch, tone, smooth } = speedPiece
+    commitEdit({ pieces: pieces.map((p) => (isImage(p) ? p : tidyPiece({ ...p, speed, speedEnd, curve, pitch, tone, smooth }))) })
     flash('Every clip piece now plays at this speed')
   }
 
@@ -1021,7 +1034,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
   }
 
   const captioned = texts.some((x) => x.caption)
-  const staleCaptions = captioned && edit?.captionsFor && !draft && cutsOf(pieces) !== edit.captionsFor
+  const staleCaptions = captioned && edit?.captionsFor && !draft && cutsOf(pieces) !== edit.captionsFor && texts.some((x) => x.caption && !x.pins)
 
   // What has sound: the clips in the edit, and anything added over them.
   const clipsHaveSound = Boolean(info && (info.hasAudio || pieces.some((p) => p.src && clips[p.src]?.hasAudio)))
@@ -1224,6 +1237,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
           onBelow={() => textBelow(selectedText)}
           onDuplicate={() => duplicateText(selectedText)}
           onStyleAll={() => styleAllCaptions(selectedText)}
+          onRemoveCaptions={removeCaptions}
           onDelete={() => deleteText(selectedText.id)}
           onClose={() => selectText(null)}
         />
@@ -1375,6 +1389,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
           clipSound={!soundOff && clipsHaveSound}
           existing={texts.filter((x) => x.caption).length}
           onWords={setCaptions}
+          onRemove={() => { removeCaptions(); setSheet(null) }}
           onClose={() => setSheet(null)}
         />
       ) : null}

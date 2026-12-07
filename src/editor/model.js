@@ -278,7 +278,8 @@ export function parseClock (text) {
 /** A piece's speed settings, for sending to the server; nothing at normal speed. */
 export function speedFields (p) {
   const k = knotsOfPiece(p)
-  if (!k) return {}
+  const tone = !isImage(p) && p.tone ? { tone: p.tone } : {}
+  if (!k) return p.tone && !isImage(p) ? { speed: 1, ...tone } : {}
   const shape = k.length > 2 ? { curve: k } : k[1].v !== k[0].v ? { speedEnd: k[1].v } : {}
-  return { speed: k[0].v, ...shape, ...(p.pitch === 'shift' ? { pitch: 'shift' } : {}), ...(p.smooth ? { smooth: true } : {}) }
+  return { speed: k[0].v, ...shape, ...(p.pitch === 'shift' ? { pitch: 'shift' } : {}), ...tone, ...(p.smooth ? { smooth: true } : {}) }
 }
