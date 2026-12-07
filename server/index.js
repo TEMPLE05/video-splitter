@@ -10,13 +10,14 @@ import { mountCaptions } from './captions.js'
 import { mountArrivals } from './arrivals.js'
 import { mountDupes } from './dupes.js'
 import { mountLookalikes } from './lookalikes.js'
+import { mountVoices } from './voices.js'
 import { mountPreviews } from './previews.js'
 import { mountLocalSend } from './localsend.js'
 import { mountEdits } from './edits.js'
 import { OTHER_FILES, mountLibrary } from './library.js'
 import { mountFonts } from './fonts.js'
 import { mountProjects } from './projects.js'
-import { cleanSpeed, intoOf, pictureSpeed, playedLength, smoothFrames, soundSpeed } from './speed.js'
+import { cleanSpeed, intoOf, pictureSpeed, playedLength, smoothFrames, soundSpeed, useRubberband } from './speed.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -834,6 +835,11 @@ async function haveTools () {
     run('ffprobe', ['-version'])
   ])
   toolsReady = a.code === 0 && b.code === 0
+  // Rubber Band gives the Voice pitch dial a clean sound; not every FFmpeg has it.
+  if (toolsReady) {
+    const f = await run('ffmpeg', ['-hide_banner', '-filters'])
+    useRubberband(f.code === 0 && /\brubberband\b/.test(f.stdout))
+  }
   return toolsReady
 }
 
@@ -963,6 +969,9 @@ const previews = mountPreviews(app, { CACHE_DIR, wrap, httpError, resolveInSourc
 // Videos that look like one already in a bucket (another copy, a cut of it):
 // see server/lookalikes.js.
 mountLookalikes(app, { CACHE_DIR, wrap, httpError, resolveInSource, decodeId, encodeId, getConfig: () => config, saveConfig, VIDEO_EXT, haveTools })
+
+// The Voice pitch dial's preview: a piece's sound made as the export makes it.
+mountVoices(app, { CACHE_DIR, wrap, httpError, resolveInSource, decodeId, haveTools })
 
 // Runs at most `max` jobs at once and queues the rest.
 function limiter (max) {

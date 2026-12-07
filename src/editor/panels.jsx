@@ -374,35 +374,8 @@ export function TransitionPanel ({ join, piece, count, look, playable, onSet, on
   )
 }
 
-// The speed slider runs on a log scale, so 1x sits in the middle and 0.5x and
-// 2x are as far from it as each other. Close to 1x it snaps to 1x.
-const SPAN = Math.log(SPEED_MAX / SPEED_MIN)
-const toPos = (v) => Math.round((Math.log(v / SPEED_MIN) / SPAN) * 1000)
-const fromPos = (pos) => {
-  const v = SPEED_MIN * Math.exp((pos / 1000) * SPAN)
-  if (Math.abs(v - 1) < 0.04) return 1
-  return Number(v.toFixed(v < 1 ? 2 : 1))
-}
 const showSpeed = (v) => (v < 1 ? v.toFixed(2) : v.toFixed(1)) + '×'
 
-function SpeedSlider ({ label, value, onChange }) {
-  return (
-    <label className="ed__panel-hint ed__vol ed__nogrow">
-      {label}
-      <input
-        type="range"
-        className="ed__speed"
-        min="0"
-        max="1000"
-        step="1"
-        value={toPos(value)}
-        onChange={(e) => onChange(fromPos(Number(e.target.value)))}
-        aria-label={label}
-      />
-      <span className="ed__vol-n">{showSpeed(value)}</span>
-    </label>
-  )
-}
 
 /**
  * Speed of one piece: steady, or a curve (dots along the piece, each at its
@@ -483,7 +456,7 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
           </>
         ) : (
           <>
-            <SpeedSlider label="" value={a} onChange={(v) => onChange({ speed: v === 1 ? undefined : v }, key)} />
+            <SpeedDial value={a} onChange={(v) => onChange({ speed: v === 1 ? undefined : v }, key)} />
             <span className="ed__panel-hint ed__grow">{length}</span>
           </>
         )}
@@ -543,18 +516,15 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
   )
 }
 
-/** What the dial says: natural, or how far higher or deeper. */
-const toneWords = (t) => (!t ? 'Natural' : `${t > 0 ? '+' : '−'}${Math.abs(t)} ${t > 0 ? 'higher' : 'deeper'}`)
-
 /**
- * The Voice pitch dial: a knob from a full octave deeper (12 steps, left) to
- * a full octave higher (right), natural at the top. Drag up or right to turn
- * it up, scroll, or use the arrow keys; double-click puts it back to natural.
+ * A dial: a knob turned by dragging (up or right turns it up), scrolling or
+ * the arrow keys; double-click puts it back to the middle. `pos` is where it
+ * points, -1 (fully left) to 1 (fully right), 0 at the top; `onTurn` gets how
+ * far a drag has gone (in the same units) from where it started.
  */
-function PitchDial ({ value, onChange }) {
+function Dial ({ pos, label, words, on, low, onTurn, onStep, onReset, title }) {
   const drag = useRef(null)
-  const set = (v) => onChange(Math.min(Math.max(Math.round(v * 2) / 2, -12), 12))
-  const angle = (value / 12) * 135
+  const angle = Math.min(Math.max(pos, -1), 1) * 135
   return (
     <span className="dial">
       <svg
@@ -564,35 +534,91 @@ function PitchDial ({ value, onChange }) {
         viewBox="-17 -17 34 34"
         role="slider"
         tabIndex={0}
-        aria-label="Voice pitch"
-        aria-valuemin={-12}
-        aria-valuemax={12}
-        aria-valuenow={value}
-        aria-valuetext={toneWords(value)}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, v: value } }}
+        aria-label={label}
+        aria-valuetext={words}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, pos } }}
         onPointerMove={(e) => {
           const d = drag.current
           if (!d) return
-          set(d.v + ((e.clientX - d.x) - (e.clientY - d.y)) / 8)
+          onTurn(d.pos + ((e.clientX - d.x) - (e.clientY - d.y)) / 120)
         }}
         onPointerUp={() => { drag.current = null }}
         onPointerCancel={() => { drag.current = null }}
-        onDoubleClick={() => onChange(0)}
-        onWheel={(e) => { e.preventDefault(); set(value + (e.deltaY < 0 ? 0.5 : -0.5)) }}
+        onDoubleClick={onReset}
+        onWheel={(e) => { e.preventDefault(); onStep(e.deltaY < 0 ? 1 : -1) }}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); set(value + 0.5) }
-          if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); set(value - 0.5) }
-          if (e.key === '0') { e.stopPropagation(); onChange(0) }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); onStep(1) }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); onStep(-1) }
+          if (e.key === '0') { e.stopPropagation(); onReset() }
         }}
       >
-        <title>Drag up for a higher voice, down for deeper. Double-click for natural.</title>
+        <title>{title}</title>
         <path className="dial__track" d={arc(-135, 135)} />
-        {value ? <path className={'dial__fill' + (value < 0 ? ' is-low' : '')} d={value > 0 ? arc(0, angle) : arc(angle, 0)} /> : null}
+        {Math.abs(angle) > 0.5 ? <path className={'dial__fill' + (low ? ' is-low' : '')} d={angle > 0 ? arc(0, angle) : arc(angle, 0)} /> : null}
         <circle className="dial__body" r="10" />
         <line className="dial__mark" x1="0" y1="0" x2={Math.sin((angle * Math.PI) / 180) * 8} y2={-Math.cos((angle * Math.PI) / 180) * 8} />
       </svg>
-      <span className={'dial__value' + (value ? ' is-on' : '')}>{toneWords(value)}</span>
+      <span className={'dial__value' + (on ? ' is-on' : '')}>{words}</span>
     </span>
+  )
+}
+
+/** What the voice dial says: natural, or how far higher or deeper. */
+const toneWords = (t) => (!t ? 'Natural' : `${t > 0 ? '+' : '−'}${Math.abs(t)} ${t > 0 ? 'higher' : 'deeper'}`)
+
+/** The Voice pitch dial: a full octave (12 steps) deeper to the left, higher to the right. */
+function PitchDial ({ value, onChange }) {
+  const set = (v) => onChange(Math.min(Math.max(Math.round(v * 2) / 2, -12), 12))
+  return (
+    <Dial
+      label="Voice pitch"
+      pos={value / 12}
+      words={toneWords(value)}
+      on={Boolean(value)}
+      low={value < 0}
+      onTurn={(pos) => set(pos * 12)}
+      onStep={(dir) => set(value + dir * 0.5)}
+      onReset={() => onChange(0)}
+      title="Drag up for a higher voice, down for deeper. Double-click for natural."
+    />
+  )
+}
+
+// Speeds the speed dial clicks through with the arrow keys and the wheel.
+const SPEED_STEPS = [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
+
+/** What the speed dial says. */
+const speedWords = (v) => (v === 1 ? '1× Normal' : `${showSpeed(v)} ${v > 1 ? 'faster' : 'slower'}`)
+
+/**
+ * The speed dial: normal at the top, up to 10x to the right, down to 0.1x to
+ * the left, on the same even (log) scale as the graph, so 0.5x and 2x sit the
+ * same distance either side. Close to normal it snaps to normal.
+ */
+function SpeedDial ({ value, onChange }) {
+  const fromPos = (pos) => {
+    const v = 10 ** Math.min(Math.max(pos, -1), 1)
+    if (Math.abs(Math.log10(v)) < 0.03) return 1
+    return Number(v.toFixed(v < 1 ? 2 : 1))
+  }
+  const step = (dir) => {
+    const i = SPEED_STEPS.findIndex((x) => x >= value - 1e-6)
+    const at = i < 0 ? SPEED_STEPS.length - 1 : i
+    const next = dir > 0 ? SPEED_STEPS.find((x) => x > value + 1e-6) : [...SPEED_STEPS].reverse().find((x) => x < value - 1e-6)
+    onChange(next ?? SPEED_STEPS[at])
+  }
+  return (
+    <Dial
+      label="Speed"
+      pos={Math.log10(value)}
+      words={speedWords(value)}
+      on={value !== 1}
+      low={value < 1}
+      onTurn={(pos) => onChange(fromPos(pos))}
+      onStep={step}
+      onReset={() => onChange(1)}
+      title="Drag up to speed up, down to slow down. Double-click for normal speed."
+    />
   )
 }
 

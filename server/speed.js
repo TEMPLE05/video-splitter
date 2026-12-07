@@ -99,16 +99,31 @@ function atempo (k) {
 }
 
 /**
- * One steady change for sound at `rate` samples a second: speed k, the voice
- * following the speed or not (`pitch`), and raised or lowered by `tone`
- * semitones. Playing the sound faster by P raises it by P; atempo then puts
- * the speed right without moving the pitch again.
+ * One steady change of speed for sound at `rate` samples a second, the voice
+ * following the speed (`pitch` 'shift': played faster, so higher, like a
+ * record) or keeping its pitch.
  */
-function tempo (k, pitch, rate, tone = 0) {
-  const P = (pitch === 'shift' ? k : 1) * 2 ** (tone / 12)
-  if (Math.abs(P - 1) < 1e-4) return atempo(k) || 'anull'
-  const rest = atempo(k / P)
-  return `asetrate=${Math.max(1000, Math.round(rate * P))},aresample=${rate}` + (rest ? ',' + rest : '')
+function tempo (k, pitch, rate) {
+  if (Math.abs(k - 1) < 1e-4) return 'anull'
+  if (pitch === 'shift') return `asetrate=${Math.max(1000, Math.round(rate * k))},aresample=${rate}`
+  return atempo(k)
+}
+
+// Rubber Band (FFmpeg's rubberband filter) changes pitch cleanly; the server
+// says at start whether this FFmpeg has it.
+let rubberband = false
+export function useRubberband (yes) { rubberband = Boolean(yes) }
+
+/**
+ * The Voice pitch dial: the sound raised or lowered by `tone` semitones,
+ * keeping its length. Rubber Band when there is one, as music apps do it;
+ * otherwise faster-then-slowed, which smears a little.
+ */
+function toneFilter (tone, rate) {
+  if (!tone) return ''
+  const f = 2 ** (tone / 12)
+  if (rubberband) return `rubberband=pitch=${n6(f)}:pitchq=quality:window=standard`
+  return `asetrate=${Math.max(1000, Math.round(rate * f))},aresample=${rate},${atempo(1 / f)}`
 }
 
 /**
@@ -119,7 +134,15 @@ function tempo (k, pitch, rate, tone = 0) {
 export function soundSpeed (p, input, output, before, after, rate, tag) {
   const sp = p.speed
   if (!sp) return `${input}anull${output}`
-  if (sp.steady) return `${input}${tempo(sp.a, sp.pitch, rate, sp.tone)}${output}`
+  // The dial's change of pitch comes last, over the whole piece at once.
+  const tone = toneFilter(sp.tone, rate)
+  if (tone) return speedOnly(p, input, `[tn${tag}]`, before, after, rate, tag) + `;[tn${tag}]${tone}${output}`
+  return speedOnly(p, input, output, before, after, rate, tag)
+}
+
+function speedOnly (p, input, output, before, after, rate, tag) {
+  const sp = p.speed
+  if (sp.steady) return `${input}${tempo(sp.a, sp.pitch, rate)}${output}`
   // Steps: the footage before at the first speed, the curve in pieces of
   // about a quarter second each, the footage after at the last speed.
   const L = p.end - p.start
@@ -141,7 +164,7 @@ export function soundSpeed (p, input, output, before, after, rate, tag) {
   const outs = steps.map((_, j) => `[sq${tag}_${j}]`)
   const parts = [`${input}asetpts=PTS-STARTPTS,asplit=${steps.length}${labels.join('')}`]
   steps.forEach((st, j) => {
-    parts.push(`${labels[j]}atrim=start=${n6(st.s0)}:end=${n6(st.s1)},asetpts=PTS-STARTPTS,${tempo(st.k, sp.pitch, rate, sp.tone)}${outs[j]}`)
+    parts.push(`${labels[j]}atrim=start=${n6(st.s0)}:end=${n6(st.s1)},asetpts=PTS-STARTPTS,${tempo(st.k, sp.pitch, rate)}${outs[j]}`)
   })
   parts.push(`${outs.join('')}concat=n=${steps.length}:v=0:a=1${output}`)
   return parts.join(';')

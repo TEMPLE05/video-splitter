@@ -445,8 +445,10 @@ switch between one video and separate parts in the export window at any time.
 
 **Speed** changes how fast a piece plays: select it on the timeline (or just
 open Speed if the edit is one piece). **Steady** is one speed for the whole
-piece: drag the slider, from 0.1x slow motion to 10x. The middle is normal speed, and 0.5x and 2x sit the same distance
-either side. The piece gets shorter or longer on the timeline to match, and
+piece, set with a dial: normal at the top, turn it right for faster (up to
+10x) or left for slower (down to 0.1x). Drag it, scroll on it or use the arrow
+keys, which click through the usual speeds; double-click puts it back to
+normal. 0.5x and 2x sit the same distance either side. The piece gets shorter or longer on the timeline to match, and
 its label shows the speed.
 
 - **Curve** lets the speed change as the piece plays: slow on the big moment,
@@ -465,8 +467,11 @@ its label shows the speed.
   for a deeper one, up to an octave either way, at any speed, even normal
   speed. Drag it, scroll on it or use the arrow keys; double-click puts it back
   to **Natural**. **Follow the speed** adds the classic effect on top: faster
-  sounds higher, slower sounds deeper. The preview plays the voice as set, and
-  the export matches it.
+  sounds higher, slower sounds deeper. A changed voice is made by FFmpeg with
+  [Rubber Band](https://breakfastquay.com/rubberband/), the pitch changer music
+  apps use, so it stays clean, with no echo. The preview plays that same
+  sound, after a moment of "Preparing the voice…" whenever you change the dial
+  or the speed, so what you hear is what you export.
 - **Smooth slow motion**, offered when a piece is slowed down, makes up
   in-between frames in the export so slow footage glides instead of
   stuttering. It makes exporting much slower, and the preview does not show
@@ -763,6 +768,7 @@ server/arrivals.js    Watches the folder so new videos join the queue as they la
 server/localsend.js   Receives videos from a phone over LocalSend
 server/localsend-cert.js  The PC's LocalSend certificate, made once
 server/previews.js    Playable copies of videos the browser cannot play
+server/voices.js      A piece's sound with its voice raised or lowered, for the preview
 server/mcp.js         The app's actions as MCP tools, for Claude Code
 src/Projects.jsx      Project cards and the New project window
 src/Compare.jsx       Two look-alikes side by side, and the library's list of them
@@ -780,7 +786,6 @@ src/Editor.jsx        The editor screen and its tools
 src/editor/model.js   The edit as a list of pieces, and the operations on it
 src/editor/curve.js   Speed curves: the maths the preview and the export share
 src/editor/follow.js  Captions that follow the video when speeds and cuts change
-src/editor/voice.js   The Voice pitch dial in the preview (public/pitch-worklet.js)
 src/editor/Timeline.jsx    Canvas timeline: frames, waveform, trimming, moving, cuts
 src/editor/usePlayback.js  Plays the edit: two players, clips, pictures, transitions, song
 src/editor/Stage.jsx  The picture as exported: crop, canvas, fill, blends, text

@@ -1,5 +1,5 @@
 import {
-  intoAt, newId, sourceAt
+  intoAt, newId, sourceAt, speedFields
 } from './editor/model.js'
 import { follow, pinCaption } from './editor/follow.js'
 import { useEffect, useRef, useState } from 'react'
@@ -23,7 +23,7 @@ import {
   Aspect, Back, Captions, Crop, Download, Grid, Minus, Music, Pause, Photo, Play, Plus, Redo, Scissors,
   Film, Pencil, Speed, Sparkle, TextIcon, Timer, Transition, Trash, Undo, VolumeOff, VolumeOn
 } from './icons.jsx'
-import { getStrip, getWave, loadEdit, probeVideo, saveEdit, saveProject, videoUrl } from './api.js'
+import { getStrip, getWave, loadEdit, prepareVoice, probeVideo, saveEdit, saveProject, videoUrl } from './api.js'
 import { lanesOf } from './editor/Timeline.jsx'
 
 /** The first lane with room for something from a to b, as CapCut picks one. */
@@ -194,10 +194,40 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
 
   const durationOf = (p) => (isImage(p) ? Infinity : clips[p.src || video.id]?.duration ?? Infinity)
 
+  // Pieces with the Voice pitch dial turned: their sound is made by the server
+  // the way the export makes it, and the preview plays that instead (a browser
+  // cannot change pitch cleanly on its own). Asked for a moment after the
+  // dial stops moving.
+  const [voices, setVoices] = useState({}) // request key -> { url } | { busy } | { error }
+  const voiceKey = (p) => JSON.stringify({ id: p.src || video.id, start: p.start, end: p.end, ...speedFields(p) })
+  const toned = pieces.filter((p) => !isImage(p) && p.tone)
+  const tonedKeys = toned.map(voiceKey).join('|')
+  useEffect(() => {
+    const want = toned.map(voiceKey).filter((k) => !voices[k])
+    if (!want.length) return undefined
+    const timer = setTimeout(() => {
+      for (const k of want) {
+        setVoices((m) => (m[k] ? m : { ...m, [k]: { busy: true } }))
+        prepareVoice(JSON.parse(k))
+          .then((r) => setVoices((m) => ({ ...m, [k]: { url: r.url } })))
+          .catch((err) => setVoices((m) => ({ ...m, [k]: { error: err.message } })))
+      }
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [tonedKeys]) // eslint-disable-line react-hooks/exhaustive-deps
+  const voiceOffs = offsetsOf(pieces)
+  const voiceTracks = pieces.flatMap((p, i) => {
+    const v = !isImage(p) && p.tone ? voices[voiceKey(p)] : null
+    return v && v.url ? [{ id: 'voice:' + p.id, url: v.url, at: voiceOffs[i], from: 0, len: lengthOf(p), volume: soundOff ? 0 : 1, piece: p.id }] : []
+  })
+  const voiceBusy = toned.some((p) => { const v = voices[voiceKey(p)]; return !v || v.busy })
+  const voiceError = toned.map((p) => voices[voiceKey(p)]).find((v) => v && v.error)
+
   const pb = usePlayback(pieces, edit?.pieces, fps, {
     videoMuted: previewMuted || soundOff,
     musicMuted: previewMuted,
-    sounds: sounds.map((x) => ({ id: x.id, url: videoUrl(x.media), at: x.at, from: x.from, len: x.len, volume: x.volume })),
+    sounds: [...sounds.map((x) => ({ id: x.id, url: videoUrl(x.media), at: x.at, from: x.from, len: x.len, volume: x.volume })), ...voiceTracks],
+    voiced: new Set(voiceTracks.map((x) => x.piece)),
     mainId: video.id,
     durationOf
   })
@@ -1101,11 +1131,16 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
       {sounds.map((x) => (
         <audio key={x.id} ref={(el) => pb.registerAudio(x.id, el)} src={videoUrl(x.media)} preload="auto" />
       ))}
+      {/* Pieces with their voice raised or lowered play their prepared sound. */}
+      {voiceTracks.map((x) => (
+        <audio key={x.id + x.url} ref={(el) => pb.registerAudio(x.id, el)} src={x.url} preload="auto" />
+      ))}
 
       <div className="ed__transport">
         <button className="ctl" onClick={pb.toggle} disabled={!hist} aria-label={pb.playing ? 'Pause' : 'Play'} title="Play or pause (Space)">
           {pb.playing ? <Pause /> : <Play />}
         </button>
+        {voiceBusy ? <span className="ed__busy" role="status">Preparing the voice…</span> : voiceError ? <span className="ed__busy is-bad" role="status" title={voiceError.error}>The voice could not be prepared</span> : null}
         <span className="clock ed__clock">
           {formatClock(pb.t, true)} <span className="clock__sep">/</span> {formatClock(total, true)}
         </span>

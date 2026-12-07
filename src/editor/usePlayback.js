@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { continuesFrom, intoAt, isImage, lengthOf, locate, offsets, rateAt, sourceAt, total, transitionWindows } from './model.js'
-import { setTone } from './voice.js'
 import { videoUrl } from '../api.js'
 
 /**
@@ -22,7 +21,7 @@ import { videoUrl } from '../api.js'
  * Layers the stage draws: 'v0' and 'v1' (the videos), 'still' (the picture
  * on screen) and 'still2' (an incoming picture during a transition).
  */
-export default function usePlayback (list, committed, fps, { videoMuted, musicMuted, sounds, mainId, durationOf }) {
+export default function usePlayback (list, committed, fps, { videoMuted, musicMuted, sounds, voiced, mainId, durationOf }) {
   const aRef = useRef(null)
   const bRef = useRef(null)
   // One audio element per added sound, registered by the editor as it renders them.
@@ -44,6 +43,10 @@ export default function usePlayback (list, committed, fps, { videoMuted, musicMu
   soundsRef.current = sounds || []
   const mutedSongsRef = useRef(musicMuted)
   mutedSongsRef.current = musicMuted
+  // Pieces whose voice was raised or lowered: their prepared sound plays (as
+  // one of the sounds), so the video's own sound stays quiet under them.
+  const voicedRef = useRef(voiced || new Set())
+  voicedRef.current = voiced || new Set()
 
   const curRef = useRef(0)
   const tRef = useRef(0)
@@ -156,8 +159,8 @@ export default function usePlayback (list, committed, fps, { videoMuted, musicMu
     if (Math.abs(v.playbackRate - r) > 0.004) v.playbackRate = r
     const keep = p.pitch !== 'shift'
     if (v.preservesPitch !== keep) v.preservesPitch = keep
-    // The Voice pitch dial: raised or lowered on top of whatever the speed does.
-    setTone(v, p.tone, v.muted)
+    const quiet = mutedRef.current || voicedRef.current.has(p.id)
+    if (v.muted !== quiet) v.muted = quiet
   }
   function syncRates () {
     const L = listRef.current

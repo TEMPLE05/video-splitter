@@ -2341,3 +2341,8 @@ kbd {
 .dial__mark { stroke: #fff; stroke-width: 2; stroke-linecap: round; }
 .dial__value { min-width: 9ch; color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .dial__value.is-on { color: var(--text); }
+
+/* "Preparing the voice" beside the clock while the server makes it. */
+.ed__busy { margin-left: auto; margin-right: 10px; color: var(--dim); font-size: 12px; animation: pulse 1.4s ease-in-out infinite; }
+.ed__busy.is-bad { color: var(--bad); animation: none; }
+@keyframes pulse { 50% { opacity: 0.45; } }

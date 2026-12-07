@@ -47,6 +47,9 @@ export const answerPhone = (id, accept, always) => request('/api/phone/answer', 
 export const lookForPhones = () => request('/api/phone/look', { method: 'POST' })
 export const stopPhone = () => request('/api/phone/stop', { method: 'POST' })
 export const dismissPhone = (id) => request('/api/phone/dismiss', json('POST', { id }))
+
+// A piece's sound with its voice raised or lowered, for the preview (server/voices.js).
+export const prepareVoice = (seg) => request('/api/voice', json('POST', seg))
 export const forgetPhone = (fingerprint) => request('/api/phone/trusted/' + encodeURIComponent(fingerprint), { method: 'DELETE' })
 
 export const browse = (dir) =>
