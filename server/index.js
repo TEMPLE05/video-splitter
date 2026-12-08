@@ -12,6 +12,7 @@ import { mountDupes } from './dupes.js'
 import { mountLookalikes } from './lookalikes.js'
 import { mountVoices } from './voices.js'
 import { PLAIN_GRADE, cleanGrade, ffmpegGrade } from '../src/editor/grade.js'
+import { placeOf } from '../src/editor/frame.js'
 import { mountPreviews } from './previews.js'
 import { mountLocalSend } from './localsend.js'
 import { mountEdits } from './edits.js'
@@ -1635,19 +1636,27 @@ function frameSize (meta, crop, canvas, cap = 1920) {
  * vertical frame. The blur is done at a twelfth of the size, which looks the
  * same and costs almost nothing.
  */
-function fitInto (input, output, W, H, background, tag, picture) {
-  const fg = `scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1`
+function fitInto (input, output, W, H, background, tag, picture, place) {
+  // Canvas Size and Position: fitted in a box `s` times the frame, its middle
+  // at x, y; whatever goes past the frame's edge is cut off by the overlay.
+  const s = place ? place.s : 1
+  const fg = `scale=${even(W * s)}:${even(H * s)}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1`
+  const at = place ? `${(W * place.x).toFixed(2)}-w/2:${(H * place.y).toFixed(2)}-h/2` : '(W-w)/2:(H-h)/2'
   // A chosen picture behind the video, filling the frame edge to edge.
   if (background === 'image' && picture) {
     return `${picture}scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1[bb${tag}];` +
-      `${input}${fg}[ff${tag}];[bb${tag}][ff${tag}]overlay=(W-w)/2:(H-h)/2${output}`
+      `${input}${fg}[ff${tag}];[bb${tag}][ff${tag}]overlay=${at}${output}`
   }
   if (background === 'blur') {
     const sw = even(W / 12)
     const sh = even(H / 12)
     return `${input}split=2[f${tag}][b${tag}];` +
       `[b${tag}]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},scale=${sw}:${sh},gblur=sigma=3,scale=${W}:${H},setsar=1[bb${tag}];` +
-      `[f${tag}]${fg}[ff${tag}];[bb${tag}][ff${tag}]overlay=(W-w)/2:(H-h)/2${output}`
+      `[f${tag}]${fg}[ff${tag}];[bb${tag}][ff${tag}]overlay=${at}${output}`
+  }
+  if (place) {
+    return `${input}split=2[f${tag}][b${tag}];[b${tag}]scale=${W}:${H},setsar=1,drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill[bb${tag}];` +
+      `[f${tag}]${fg}[ff${tag}];[bb${tag}][ff${tag}]overlay=${at}${output}`
   }
   return `${input}${fg},pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black${output}`
 }
@@ -1704,7 +1713,7 @@ function runTracked (args, job, outLen) {
  * the edit keeps exactly its length and everything timed to it (song, text,
  * captions) stays where it was put.
  */
-async function render ({ main, pieces, target, withOriginal, sounds, crop, canvas, background, bgFile, at, tracks, temps, overlays, overlayBlank, blurs, quality, gif, fades, grade, job }) {
+async function render ({ main, pieces, target, withOriginal, sounds, crop, canvas, background, bgFile, at, tracks, temps, overlays, overlayBlank, blurs, quality, gif, fades, grade, place, job }) {
   const meta = main.meta
   const Q = QUALITY[quality] || QUALITY.standard
   const { W, H, padded } = frameSize(meta, crop, canvas, Q.cap)
@@ -1764,8 +1773,8 @@ async function render ({ main, pieces, target, withOriginal, sounds, crop, canva
         : ''
       const fills = !own ? Math.abs(p.meta.width / p.meta.height - W / H) > 0.01 : padded
       const speedText = pictureSpeed(p, before)
-      if (!fills) graph.push(`[${i}:v:0]${speedText}${cropText}scale=${W}:${H},setsar=1[s${i}]`)
-      else graph.push(fitInto(`[${i}:v:0]${speedText}${cropText}`, `[s${i}]`, W, H, background, i, pictureFor(len)))
+      if (!fills && !place) graph.push(`[${i}:v:0]${speedText}${cropText}scale=${W}:${H},setsar=1[s${i}]`)
+      else graph.push(fitInto(`[${i}:v:0]${speedText}${cropText}`, `[s${i}]`, W, H, background, i, pictureFor(len), place))
     }
     graph.push(`[s${i}]${p.kind === 'image' ? '' : smoothFrames(p, fps)}fps=${fps},format=yuv420p,trim=duration=${len},setpts=PTS-STARTPTS,settb=AVTB[v${i}]`)
     if (withOriginal) {
@@ -2045,6 +2054,7 @@ async function doExport (body, job) {
   const background = look.background === 'black' ? 'black' : bgFile ? 'image' : 'blur'
   const fades = { in: Math.min(Math.max(Number(look.fadeIn) || 0, 0), 5), out: Math.min(Math.max(Number(look.fadeOut) || 0, 0), 5) }
   const grade = cleanGrade(look.grade)
+  const place = placeOf(look)
   const quality = QUALITY[body.quality] ? body.quality : 'standard'
   const gif = body.format === 'gif'
   const texts = Array.isArray(body.overlays) ? body.overlays : []
@@ -2057,7 +2067,7 @@ async function doExport (body, job) {
   if (gif && !body.join) throw httpError(400, 'A GIF is always one file; choose One video')
   if (gif && totalLen > 60) throw httpError(400, 'A GIF of more than a minute would be enormous; keep it under 60 seconds')
 
-  const plain = !sounds.length && !crop && canvas === 'original' && !texts.length && !blursIn.length && !fades.in && !fades.out && !grade && quality === 'standard' &&
+  const plain = !sounds.length && !crop && canvas === 'original' && !texts.length && !blursIn.length && !fades.in && !fades.out && !grade && !place && quality === 'standard' &&
     clean.every((p) => p.kind === 'video' && p.file === file && !p.speed)
   const fast = body.mode === 'fast' && !body.join && plain
 
@@ -2148,7 +2158,7 @@ async function doExport (body, job) {
       .filter((o) => o.b > at + 0.01 && o.a < at + len - 0.01)
       .map((o) => ({ a: Math.max(0, o.a - at), b: Math.min(len, o.b - at), file: o.file }))
 
-    const common = { main, withOriginal, sounds, crop, canvas, background, bgFile, tracks, temps, overlayBlank, quality, gif, fades, grade, job }
+    const common = { main, withOriginal, sounds, crop, canvas, background, bgFile, tracks, temps, overlayBlank, quality, gif, fades, grade, place, job }
     if (job) job.stage = 'Exporting'
 
     // One finished video: every piece, in order, gaps closed. Always

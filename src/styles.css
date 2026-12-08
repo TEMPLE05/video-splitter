@@ -2407,3 +2407,5 @@ kbd {
 .ed2__side .curvebox { width: 100%; min-width: 0; }
 .ed2__side .curvebox .curve { width: 100%; min-width: 0; flex: none; overflow: hidden; }
 .ed2__side .curve svg { max-width: 100%; }
+/* While Canvas is open: drag the picture to move the video in the frame. */
+.ed__placedrag { position: absolute; inset: 0; z-index: 7; cursor: move; touch-action: none; box-shadow: inset 0 0 0 2px rgba(138, 180, 248, 0.6); border-radius: inherit; }

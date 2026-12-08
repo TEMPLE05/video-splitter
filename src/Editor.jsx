@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import Timeline from './editor/Timeline.jsx'
 import Stage, { ASPECTS } from './editor/Stage.jsx'
 import { CAPTION_LOOK, animsOf, captionChunks, layoutText, newText, rescaleWords, retimeWords } from './editor/text.js'
-import { frameSize } from './editor/frame.js'
+import { frameSize, placeOf } from './editor/frame.js'
 import { loadFonts } from './editor/fonts.js'
 
 /** The look of one caption, to copy onto others or save in a look. */
@@ -601,6 +601,20 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
   function setLook (patch) {
     commitEdit({ look: { ...look, ...patch } })
   }
+
+  /** Canvas Size and Position: the video bigger, smaller or moved in the frame. */
+  function setPlace (patch, key) {
+    const was = placeOf(look) || { s: 1, x: 0.5, y: 0.5 }
+    commitEdit({ look: { ...look, place: { ...was, ...patch } } }, key)
+  }
+  // The size at which the video fills the whole frame, nothing of the fill showing.
+  const fillScale = (() => {
+    if (!info) return 1
+    const c = look.crop
+    const va = (info.width * (c ? c.w : 1)) / (info.height * (c ? c.h : 1))
+    const fa = ASPECTS[look.canvas] || va
+    return Math.min(3, Math.max(va / fa, fa / va))
+  })()
 
   /** The Look tool: the picture's tone and vignette. */
   function setGrade (grade, key) {
@@ -1200,6 +1214,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         <div className="ed2__main">
         <Stage
             onVignette={panel === 'look' ? (spot, done) => setGrade({ ...(look.grade || {}), ...spot }, 'look:spot') : undefined}
+          onPlace={panel === 'canvas' ? (place) => setPlace(place, 'place:xy') : undefined}
           info={info}
           look={look}
           cropping={panel === 'crop'}
@@ -1299,6 +1314,15 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
                 {look.background === 'image' ? 'Picture ✓' : 'Picture…'}
               </Choice>
               {look.background === 'image' ? <button className="textbtn" onClick={() => setSheet('fill-pick')}>Change picture</button> : null}
+              <span className="ed__panel-label">Size and position</span>
+              <label className="ed__panel-hint ed__vol ed__nogrow" title="How big the video is in the frame">
+                Smaller
+                <input type="range" min="50" max="300" step="5" value={Math.round((placeOf(look) || { s: 1 }).s * 100)} onChange={(e) => setPlace({ s: Number(e.target.value) / 100 }, 'place:s')} aria-label="Video size" />
+                Bigger
+              </label>
+              <Choice on={Boolean(placeOf(look)) && Math.abs(placeOf(look).s - fillScale) < 0.02} onClick={() => setPlace({ s: fillScale, x: 0.5, y: 0.5 })} title="Makes the video fill the frame edge to edge; the sides it cannot fit are cut off">Fill the frame</Choice>
+              <Choice on={!placeOf(look)} onClick={() => setLook({ place: undefined })} title="The whole video, fitted in the middle">Fit</Choice>
+              <p className="ed__panel-hint">Drag the picture to move the video in the frame.</p>
               <button className="ed__go" onClick={() => setPanel(null)}>Done</button>
             </div>
           ) : null}

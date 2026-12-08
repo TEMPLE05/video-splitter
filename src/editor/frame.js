@@ -4,6 +4,20 @@ export const ASPECTS = { '9:16': 9 / 16, '1:1': 1, '4:5': 4 / 5, '16:9': 16 / 9,
 
 const even = (n) => Math.max(2, Math.round(n / 2) * 2)
 
+/**
+ * Where the video sits in the frame (Canvas: Size and Position): `s` times
+ * the size that just fits (1), its middle at x, y across and down the frame.
+ * Null when it is simply fitted in the middle.
+ */
+export function placeOf (look) {
+  const p = look && look.place
+  if (!p) return null
+  const s = Math.min(Math.max(Number(p.s) || 1, 0.5), 3)
+  const x = Math.min(Math.max(Number.isFinite(Number(p.x)) ? Number(p.x) : 0.5, 0), 1)
+  const y = Math.min(Math.max(Number.isFinite(Number(p.y)) ? Number(p.y) : 0.5, 0), 1)
+  return Math.abs(s - 1) < 1e-3 && Math.abs(x - 0.5) < 1e-3 && Math.abs(y - 0.5) < 1e-3 ? null : { s, x, y }
+}
+
 export function frameSize (info, look) {
   const crop = look.crop
   const vw = info.width * (crop ? crop.w : 1)

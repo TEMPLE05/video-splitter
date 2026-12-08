@@ -4,6 +4,7 @@ import { ASPECTS } from './frame.js'
 import { drawText, layoutText } from './text.js'
 import { blurRadius, isBlur, maskRect, maskUrl, spotAt } from './blur.js'
 import { cssFilter, cssVignette } from './grade.js'
+import { placeOf } from './frame.js'
 import { videoUrl } from '../api.js'
 
 export { ASPECTS }
@@ -44,7 +45,7 @@ function effect (type, m, side) {
  *
  * In crop mode the whole uncropped frame shows, with the crop box over it.
  */
-export default function Stage ({ info, clips, mainId, look, cropping, cropRatio, onCrop, pb, onClick, loading, texts, selectedTextId, onSelectText, onMoveText, blurTool, onDrawBlur, onMoveBlur, onVignette }) {
+export default function Stage ({ info, clips, mainId, look, cropping, cropRatio, onCrop, pb, onClick, loading, texts, selectedTextId, onSelectText, onMoveText, blurTool, onDrawBlur, onMoveBlur, onVignette, onPlace }) {
   const boxRef = useRef(null)
   const bgRef = useRef(null)
   const dragRef = useRef(null)
@@ -93,7 +94,14 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
     return { opacity: 0, zIndex: 1 }
   }
 
-  const boxStyle = (rect) => ({
+  // Canvas Size and Position: the video bigger or smaller, and moved.
+  const fit = cropping ? null : placeOf(look)
+  const boxStyle = (rect, still) => (fit && !still ? {
+    width: rect.w * fit.s,
+    height: rect.h * fit.s,
+    left: fit.x * frame.w - (rect.w * fit.s) / 2,
+    top: fit.y * frame.h - (rect.h * fit.s) / 2
+  } : {
     width: rect.w,
     height: rect.h,
     left: (frame.w - rect.w) / 2,
@@ -197,23 +205,24 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
           const place = placeFor(pb.srcs[k])
           return (
             <div key={k} className="ed__layer" style={{ ...boxStyle(place.rect), ...layerLook('v' + k) }}>
-              <video ref={ref} className="ed__video" style={place.inner} preload="auto" playsInline muted />
+              <video ref={ref} className="ed__video" style={fit ? { width: place.inner.width * fit.s, height: place.inner.height * fit.s, left: place.inner.left * fit.s, top: place.inner.top * fit.s } : place.inner} preload="auto" playsInline muted />
             </div>
           )
         })}
         {pb.still ? (
-          <div className="ed__layer" style={{ ...boxStyle(frame), left: 0, top: 0, ...layerLook('still') }}>
+          <div className="ed__layer" style={{ ...boxStyle(frame, true), left: 0, top: 0, ...layerLook('still') }}>
             <img className="ed__still" src={videoUrl(pb.still)} alt="" />
           </div>
         ) : null}
         {pb.still2 ? (
-          <div className="ed__layer" style={{ ...boxStyle(frame), left: 0, top: 0, ...layerLook('still2') }}>
+          <div className="ed__layer" style={{ ...boxStyle(frame, true), left: 0, top: 0, ...layerLook('still2') }}>
             <img className="ed__still" src={videoUrl(pb.still2)} alt="" />
           </div>
         ) : null}
         {whiteFlash > 0 ? <div className="ed__flash" style={{ opacity: whiteFlash }} /> : null}
         </div>
         {!cropping && cssVignette(look.grade) ? <div className="ed__vignette" style={{ background: cssVignette(look.grade) }} /> : null}
+        {!cropping && onPlace ? <PlaceDrag place={placeOf(look) || { s: 1, x: 0.5, y: 0.5 }} onMove={onPlace} /> : null}
         {!cropping && onVignette && look.grade && look.grade.vignette ? (
           <VignetteSpot grade={look.grade} onMove={onVignette} />
         ) : null}
@@ -268,6 +277,27 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
       </div>
       {loading ? <span className="ed__loading">Opening…</span> : null}
     </div>
+  )
+}
+
+/** While Canvas is open, dragging the picture moves the video in the frame. */
+function PlaceDrag ({ place, onMove }) {
+  const drag = useRef(null)
+  const at = (e) => {
+    const d = drag.current
+    const r = e.currentTarget.getBoundingClientRect()
+    return { ...place, x: Math.min(Math.max(d.x + (e.clientX - d.cx) / r.width, 0), 1), y: Math.min(Math.max(d.y + (e.clientY - d.cy) / r.height, 0), 1) }
+  }
+  return (
+    <div
+      className="ed__placedrag"
+      title="Drag to move the video in the frame"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: place.x, y: place.y, cx: e.clientX, cy: e.clientY } }}
+      onPointerMove={(e) => { if (drag.current) onMove(at(e), false) }}
+      onPointerUp={(e) => { if (drag.current) { onMove(at(e), true); drag.current = null } }}
+      onPointerCancel={() => { drag.current = null }}
+    />
   )
 }
 
