@@ -37,6 +37,7 @@ const PART = 0.7 // share of the shorter one that must line up to call it a cut
 const BIN = 0.5 // seconds; offsets are counted in steps this size
 const SLACK = 1.25 // seconds either side of the offset a snapshot may land
 const SAMPLES = 40 // snapshots of the shorter video used to find the offset
+const MOMENTS = 4 // clearly different pictures a match must include
 
 /* ------------------------------------------------------------- snapshots */
 
@@ -187,17 +188,34 @@ export async function fingerprintFile (abs, background = false) {
 /* -------------------------------------------------------------- matching */
 
 /** How many of X's snapshots have a near twin in Y at X's time + shift. */
-function lined (X, Y, shift) {
+function lined (X, Y, shift, hits) {
   let hit = 0
   let start = 0
   for (let i = 0; i < X.t.length; i++) {
     const want = X.t[i] + shift
     while (start < Y.t.length && Y.t[start] < want - SLACK) start++
     for (let j = start; j < Y.t.length && Y.t[j] <= want + SLACK; j++) {
-      if (popcount(X.hi[i] ^ Y.hi[j]) + popcount(X.lo[i] ^ Y.lo[j]) <= NEAR) { hit++; break }
+      if (popcount(X.hi[i] ^ Y.hi[j]) + popcount(X.lo[i] ^ Y.lo[j]) <= NEAR) { hit++; if (hits) hits.push(i); break }
     }
   }
   return hit
+}
+
+/**
+ * How many clearly different pictures there are among the snapshots that
+ * lined up. A clip that is one steady picture (dark, or mostly black bars)
+ * lines up with any stretch of a long video laid out alike, so a match has
+ * to rest on several different moments, not on one picture repeated.
+ */
+function variety (X, idx) {
+  const seen = []
+  for (const i of idx) {
+    if (seen.every((k) => popcount(X.hi[i] ^ X.hi[k]) + popcount(X.lo[i] ^ X.lo[k]) > NEAR + 6)) {
+      seen.push(i)
+      if (seen.length >= MOMENTS) break
+    }
+  }
+  return seen.length
 }
 
 /**
@@ -237,12 +255,14 @@ export function compare (a, b) {
   }
   if (best === null || bestVotes < 4) return null
   const shiftSL = best * BIN // add to S's times to land in L
-  const hitS = lined(S, L, shiftSL)
+  const hitIdx = []
+  const hitS = lined(S, L, shiftSL, hitIdx)
   const hitL = lined(L, S, -shiftSL)
   const coverS = hitS / nS
   const coverL = hitL / nL
   const cover = aShort ? [coverS, coverL] : [coverL, coverS]
   const result = { shorter: aShort ? 'a' : 'b', offset: aShort ? shiftSL : -shiftSL, cover: cover.map((c) => Math.round(c * 100) / 100) }
+  if (variety(S, hitIdx) < MOMENTS) return null
   if (coverS >= SAME && coverL >= SAME) return { kind: 'same', ...result }
   // A cut of a longer video: most of the shorter one, and a few seconds of it at least.
   if (coverS >= PART && hitS >= 3 * FPS) return { kind: 'part', ...result }
@@ -295,6 +315,7 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
   let compared = new Set()
   let found = new Map() // pairKey -> { k1, k2, kind, shorter: key, offset (from k1 to k2), cover }
   let loaded = false
+  let recheck = false // matches from before the variety rule, to check again
   let running = null
   let scannedAt = 0
 
@@ -303,7 +324,8 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
     loaded = true
     try {
       const o = JSON.parse(await fsp.readFile(MATCHES, 'utf8'))
-      if (o.v === 1) {
+      if (o.v === 1 || o.v === 2) {
+        recheck = o.v === 1
         compared = new Set(o.compared)
         found = new Map(o.found.map((m) => [pairKey(m.k1, m.k2), m]))
         failed = new Set(o.failed || [])
@@ -319,7 +341,7 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
       try {
         await fsp.mkdir(DIR, { recursive: true })
         const tmp = MATCHES + '.' + process.pid + '.tmp'
-        await fsp.writeFile(tmp, JSON.stringify({ v: 1, compared: [...compared], found: [...found.values()], failed: [...failed] }))
+        await fsp.writeFile(tmp, JSON.stringify({ v: 2, compared: [...compared], found: [...found.values()], failed: [...failed] }))
         await fsp.rename(tmp, MATCHES)
       } catch { /* next time */ }
     }, 2000)
@@ -402,6 +424,19 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
       if (!(await haveTools())) return
       await scan()
       await loadMade()
+      if (recheck) {
+        // Pairs found before a match needed several different moments: checked
+        // again with the rule, and dropped if they no longer match.
+        let n = 0
+        for (const [k, m] of [...found]) {
+          const a = prints.get(m.k1)
+          const b = prints.get(m.k2)
+          if (a && b && !compare(a, b)) found.delete(k)
+          if (++n % 20 === 0) await pause()
+        }
+        recheck = false
+        save()
+      }
       for (const entry of library.values()) {
         if (failed.has(entry.key)) continue
         let fp
