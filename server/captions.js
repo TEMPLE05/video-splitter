@@ -1,4 +1,4 @@
-import { cleanSpeed, playedLength, soundSpeed } from './speed.js'
+import { cleanSpeed, intoOf, playedLength, soundSpeed } from './speed.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -167,10 +167,14 @@ export function mountCaptions (app, { ROOT, CACHE_DIR, wrap, httpError, resolveI
    * (unless left out), with any added sounds, voice-overs above all, mixed in
    * at their times.
    */
-  async function editAudio (file, pieces, out, sounds = [], clipSound = true) {
+  async function editAudio (file, pieces, out, sounds = [], clipSound = true, natural = false) {
     const args = ['-hide_banner', '-loglevel', 'error', '-y']
     const graph = []
-    const total = pieces.reduce((t, p) => t + (p.kind === 'image' ? p.length : playedLength(p)), 0)
+    // Natural: each piece heard as filmed (its own speed and pitch), which
+    // Whisper understands far better than a raised or slowed voice; the words
+    // are placed onto the edit's timing afterwards (see toEdit).
+    const lenOf = (p) => (p.kind === 'image' ? p.length : natural ? p.end - p.start : playedLength(p))
+    const total = pieces.reduce((t, p) => t + lenOf(p), 0)
     pieces.forEach((p, i) => {
       if (p.kind === 'image') {
         graph.push(`[${i}:a]atrim=duration=${p.length},asetpts=PTS-STARTPTS[a${i}]`)
@@ -178,13 +182,15 @@ export function mountCaptions (app, { ROOT, CACHE_DIR, wrap, httpError, resolveI
         return
       }
       args.push('-ss', String(p.start), '-t', String(p.end - p.start), '-i', p.file || file)
-      // Heard at the piece's speed, so the words land where they play.
-      const len = playedLength(p)
+      // Heard at the piece's speed, so the words land where they play, or as
+      // filmed when listening naturally.
+      const len = lenOf(p)
       if (p.silent || !clipSound) {
         graph.push(`anullsrc=r=16000:cl=mono,atrim=duration=${len}[a${i}]`)
         return
       }
-      graph.push(soundSpeed(p, `[${i}:a:0]aformat=sample_fmts=s16:sample_rates=16000:channel_layouts=mono,`, `[as${i}]`, 0, 0, 16000, i))
+      const fmt = `[${i}:a:0]aformat=sample_fmts=s16:sample_rates=16000:channel_layouts=mono,`
+      graph.push(natural ? `${fmt}anull[as${i}]` : soundSpeed(p, fmt, `[as${i}]`, 0, 0, 16000, i))
       graph.push(`[as${i}]apad,atrim=duration=${len},asetpts=PTS-STARTPTS[a${i}]`)
     })
     graph.push(`${pieces.map((_, i) => `[a${i}]`).join('')}concat=n=${pieces.length}:v=0:a=1[clip]`)
@@ -231,8 +237,12 @@ export function mountCaptions (app, { ROOT, CACHE_DIR, wrap, httpError, resolveI
   async function transcribe (job, file, pieces, key, cacheFile, { names, translate, sounds, clipSound }) {
     const base = path.join(os.tmpdir(), `videosplitter-${process.pid}-${crypto.randomUUID()}`)
     const wav = base + '.wav'
+    // Listen to the voices as filmed unless added sounds have to be mixed in
+    // over pieces whose timing changed (they only line up with the edit's timing).
+    const changed = pieces.some((p) => p.kind === 'video' && p.speed)
+    const natural = !(sounds.length && changed)
     try {
-      await editAudio(file, pieces, wav, sounds, clipSound)
+      await editAudio(file, pieces, wav, sounds, clipSound, natural)
       job.progress = 0.02
       const cli = findCli() || 'whisper-cli'
       const threads = String(Math.max(1, Math.min(8, os.cpus().length)))
@@ -252,6 +262,8 @@ export function mountCaptions (app, { ROOT, CACHE_DIR, wrap, httpError, resolveI
         p.on('close', (code) => (code === 0 ? resolve() : reject(new Error('Whisper failed: ' + (err.trim().split('\n').pop() || code)))))
       })
       const result = wordsFrom(JSON.parse(await fsp.readFile(base + '.json', 'utf8')))
+      result.words = tidyWords(result.words)
+      if (natural && changed) result.words = toEdit(result.words, pieces)
       // A word that sounds like a listed name (same first letter, a letter
       // or two different, like "Messy" for "Messi") takes the listed spelling.
       const listed = String(names || '').split(/[,\n]/).map((n) => n.trim()).filter((n) => n && !/\s/.test(n))
@@ -333,7 +345,7 @@ export function mountCaptions (app, { ROOT, CACHE_DIR, wrap, httpError, resolveI
     if (!heard) throw httpError(400, 'There is no sound in this edit to caption. Add a voice-over or turn the clip sound on.')
 
     const key = crypto.createHash('sha1')
-      .update(['captions-v3', file, st.size, st.mtimeMs, model, names, translate, clipSound, JSON.stringify(pieces), JSON.stringify(sounds)].join('|')).digest('hex')
+      .update(['captions-v4', file, st.size, st.mtimeMs, model, names, translate, clipSound, JSON.stringify(pieces), JSON.stringify(sounds)].join('|')).digest('hex')
     const cacheFile = path.join(CAP_DIR, key.slice(0, 2), key + '.json')
     try {
       const cached = JSON.parse(await fsp.readFile(cacheFile, 'utf8'))
@@ -357,6 +369,68 @@ export function mountCaptions (app, { ROOT, CACHE_DIR, wrap, httpError, resolveI
     }
     res.json({ state: 'running', progress: job.progress })
   }))
+}
+
+/**
+ * Whisper's word times, made sensible. Sometimes it stretches a word over a
+ * pause (a caption then hangs on screen for seconds), and sometimes it stamps
+ * several words at one instant (they flash past unseen). A word is kept to
+ * about the time it takes to say; words squashed together are spread over the
+ * room around them, by length.
+ */
+export function tidyWords (words) {
+  const out = words.map((w) => ({ ...w }))
+  const sayable = (w) => Math.min(1.6, 0.28 + 0.075 * w.w.replace(/[^\p{L}\p{N}]/gu, '').length)
+  for (const w of out) if (w.b - w.a > sayable(w)) w.b = w.a + sayable(w)
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].b - out[i].a >= 0.08) continue
+    // A run of squashed words, from i to j.
+    let j = i
+    while (j + 1 < out.length && out[j + 1].b - out[j + 1].a < 0.08) j++
+    const n = j - i + 1
+    if (n === 1 && (i + 1 >= out.length || out[i + 1].a - out[i].a > 0.12)) { out[i].b = Math.min(out[i].a + 0.12, i + 1 < out.length ? out[i + 1].a : Infinity); continue }
+    const prevEnd = i > 0 ? out[i - 1].b : 0
+    const nextStart = j + 1 < out.length ? out[j + 1].a : out[j].a + 0.3 * n
+    const want = out.slice(i, j + 1).reduce((t, w) => t + sayable(w), 0)
+    let start = Math.max(prevEnd, Math.min(out[i].a, nextStart - want))
+    const end = Math.max(nextStart, start + 0.08 * n)
+    const room = end - start
+    const weights = out.slice(i, j + 1).map((w) => w.w.length + 1)
+    const sum = weights.reduce((t, x) => t + x, 0)
+    for (let k = i; k <= j; k++) {
+      const d = (room * weights[k - i]) / sum
+      out[k].a = start
+      out[k].b = start + d
+      start += d
+    }
+    i = j
+  }
+  return out
+}
+
+/**
+ * Word times heard with every piece as filmed, moved onto the edit's timing:
+ * a word in a piece slowed down or on a speed curve lands where that moment
+ * plays in the edit.
+ */
+function toEdit (words, pieces) {
+  const spans = []
+  let nat = 0
+  let edit = 0
+  for (const p of pieces) {
+    const natLen = p.kind === 'image' ? p.length : p.end - p.start
+    const editLen = p.kind === 'image' ? p.length : playedLength(p)
+    spans.push({ p, nat, natLen, edit })
+    nat += natLen
+    edit += editLen
+  }
+  const at = (t) => {
+    const s = spans.find((x) => t < x.nat + x.natLen) || spans[spans.length - 1]
+    const into = Math.min(Math.max(t - s.nat, 0), s.natLen)
+    if (s.p.kind === 'image') return s.edit + into
+    return s.edit + intoOf(s.p, s.p.start + into)
+  }
+  return words.map((w) => ({ ...w, a: at(w.a), b: Math.max(at(w.b), at(w.a) + 0.05) }))
 }
 
 /** Letters to change, add or remove to turn one word into another. */
