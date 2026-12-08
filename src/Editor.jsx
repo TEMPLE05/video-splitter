@@ -1,5 +1,5 @@
 import {
-  intoAt, newId, sourceAt, speedFields
+  intoAt, newId, slicePiece, sourceAt, speedFields
 } from './editor/model.js'
 import { follow, pinCaption } from './editor/follow.js'
 import { useEffect, useRef, useState } from 'react'
@@ -194,41 +194,91 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
 
   // Pieces with the Voice pitch dial turned: their sound is made by the server
   // the way the export makes it, and the preview plays that instead (a browser
-  // cannot change pitch cleanly on its own). Asked for a moment after the
-  // dial stops moving.
+  // cannot change pitch cleanly on its own). It comes in short chunks, the one
+  // at the playhead first, so playing can start almost at once while the rest
+  // is made; each chunk is made with a little spare footage either side and
+  // trimmed, so the joins are clean. Where a chunk is not ready yet, the clip's
+  // own sound plays.
+  const VOICE_CHUNK = 8 // seconds of footage
+  const VOICE_FIRST = 3
+  const VOICE_PAD = 0.6
   const [voices, setVoices] = useState({}) // request key -> { url } | { busy } | { error }
-  const voiceKey = (p) => JSON.stringify({ id: p.src || video.id, start: p.start, end: p.end, ...speedFields(p) })
-  const toned = pieces.filter((p) => !isImage(p) && p.tone)
-  const tonedKeys = toned.map(voiceKey).join('|')
-  useEffect(() => {
-    const want = toned.map(voiceKey).filter((k) => !voices[k])
-    if (!want.length) return undefined
-    const timer = setTimeout(() => {
-      for (const k of want) {
-        setVoices((m) => (m[k] ? m : { ...m, [k]: { busy: true } }))
-        prepareVoice(JSON.parse(k))
-          .then((r) => setVoices((m) => ({ ...m, [k]: { url: r.url } })))
-          .catch((err) => setVoices((m) => ({ ...m, [k]: { error: err.message } })))
+  const headRef = useRef(0)
+  const voiceChunks = []
+  pieces.forEach((p, i) => {
+    if (isImage(p) || !p.tone) return
+    const dur = durationOf(p)
+    // A short first chunk, so the start can play almost at once.
+    for (let s0 = p.start; s0 < p.end - 1e-3; s0 += s0 === p.start ? VOICE_FIRST : VOICE_CHUNK) {
+      const s1 = Math.min(p.end, s0 + (s0 === p.start ? VOICE_FIRST : VOICE_CHUNK))
+      const lo = Math.max(0, s0 - VOICE_PAD)
+      const hi = Math.min(Number.isFinite(dur) ? dur : s1 + VOICE_PAD, s1 + VOICE_PAD)
+      const req = {
+        id: p.src || video.id,
+        start: lo,
+        end: hi,
+        ...speedFields(slicePiece(p, lo, hi)),
+        trimStart: lo < s0 ? lengthOf(slicePiece(p, lo, s0)) : 0,
+        keep: lengthOf(slicePiece(p, s0, s1))
       }
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [tonedKeys]) // eslint-disable-line react-hooks/exhaustive-deps
-  const voiceOffs = offsetsOf(pieces)
-  const voiceTracks = pieces.flatMap((p, i) => {
-    const v = !isImage(p) && p.tone ? voices[voiceKey(p)] : null
-    return v && v.url ? [{ id: 'voice:' + p.id, url: v.url, at: voiceOffs[i], from: 0, len: lengthOf(p), volume: soundOff ? 0 : 1, piece: p.id }] : []
+      voiceChunks.push({ key: JSON.stringify(req), req, piece: p, index: i, s0, s1 })
+    }
   })
-  const voiceBusy = toned.some((p) => { const v = voices[voiceKey(p)]; return !v || v.busy })
-  const voiceError = toned.map((p) => voices[voiceKey(p)]).find((v) => v && v.error)
+  const chunkKeys = voiceChunks.map((c) => c.key).join('|')
+  useEffect(() => {
+    let stale = false
+    const timer = setTimeout(() => {
+      // Nearest the playhead first, what comes after it before what came before.
+      const offs = offsetsOf(pieces)
+      const T = headRef.current
+      const todo = voiceChunks
+        .filter((c) => !voices[c.key])
+        .map((c) => {
+          const at = offs[c.index] + intoAt(c.piece, c.s0)
+          const end = at + lengthOf(slicePiece(c.piece, c.s0, c.s1))
+          return { c, d: T >= at && T < end ? -1 : at >= T ? at - T : 1000 + (T - at) }
+        })
+        .sort((x, y) => x.d - y.d)
+        .map((x) => x.c)
+      const next = () => {
+        if (stale) return
+        const c = todo.shift()
+        if (!c) return
+        setVoices((m) => (m[c.key] ? m : { ...m, [c.key]: { busy: true } }))
+        prepareVoice(c.req)
+          .then((r) => setVoices((m) => ({ ...m, [c.key]: { url: r.url } })))
+          .catch((err) => setVoices((m) => ({ ...m, [c.key]: { error: err.message } })))
+          .finally(next)
+      }
+      // Two at a time.
+      next()
+      next()
+    }, 400)
+    return () => { stale = true; clearTimeout(timer) }
+  }, [chunkKeys]) // eslint-disable-line react-hooks/exhaustive-deps
+  const voiceOffs = offsetsOf(pieces)
+  const voiceTracks = []
+  const voiced = new Map()
+  for (const c of voiceChunks) {
+    const v = voices[c.key]
+    if (!v || !v.url) continue
+    voiceTracks.push({ id: 'voice:' + c.piece.id + ':' + c.s0.toFixed(3), url: v.url, at: voiceOffs[c.index] + intoAt(c.piece, c.s0), from: 0, len: c.req.keep, volume: soundOff ? 0 : 1 })
+    if (!voiced.has(c.piece.id)) voiced.set(c.piece.id, [])
+    voiced.get(c.piece.id).push([c.s0, c.s1])
+  }
+  const voiceLeft = voiceChunks.filter((c) => { const v = voices[c.key]; return !v || v.busy }).length
+  const voiceBusy = voiceLeft > 0
+  const voiceError = voiceChunks.map((c) => voices[c.key]).find((v) => v && v.error)
 
   const pb = usePlayback(pieces, edit?.pieces, fps, {
     videoMuted: previewMuted || soundOff,
     musicMuted: previewMuted,
     sounds: [...sounds.map((x) => ({ id: x.id, url: videoUrl(x.media), at: x.at, from: x.from, len: x.len, volume: x.volume })), ...voiceTracks],
-    voiced: new Set(voiceTracks.map((x) => x.piece)),
+    voiced,
     mainId: video.id,
     durationOf
   })
+  headRef.current = pb.t
 
   /** Fetches a clip's frame strip and waveform once, for its pieces on the timeline. */
   function loadSource (id) {
@@ -1152,7 +1202,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         <button className="ctl" onClick={pb.toggle} disabled={!hist} aria-label={pb.playing ? 'Pause' : 'Play'} title="Play or pause (Space)">
           {pb.playing ? <Pause /> : <Play />}
         </button>
-        {voiceBusy ? <span className="ed__busy" role="status">Preparing the voice…</span> : voiceError ? <span className="ed__busy is-bad" role="status" title={voiceError.error}>{voiceError.error === OLD_SERVER ? 'Restart Video Splitter (Stop Video Splitter, then the desktop icon) to hear the voice dial' : 'The voice could not be prepared'}</span> : null}
+        {voiceBusy ? <span className="ed__busy" role="status">Preparing the voice… {voiceChunks.length > 1 ? `${voiceChunks.length - voiceLeft} of ${voiceChunks.length}` : ''}</span> : voiceError ? <span className="ed__busy is-bad" role="status" title={voiceError.error}>{voiceError.error === OLD_SERVER ? 'Restart Video Splitter (Stop Video Splitter, then the desktop icon) to hear the voice dial' : 'The voice could not be prepared'}</span> : null}
         <span className="clock ed__clock">
           {formatClock(pb.t, true)} <span className="clock__sep">/</span> {formatClock(total, true)}
         </span>

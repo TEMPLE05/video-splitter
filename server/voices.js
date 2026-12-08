@@ -18,9 +18,12 @@ export function mountVoices (app, { CACHE_DIR, wrap, httpError, resolveInSource,
   const DIR = path.join(CACHE_DIR, 'voices')
   const making = new Map() // key -> promise
 
-  function render (file, start, end, speed, out) {
+  function render (file, start, end, speed, trim, out) {
     const piece = { start: 0, end: end - start, speed }
-    const graph = soundSpeed(piece, '[0:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,', '[out]', 0, 0, 48000, 'v')
+    const fmt = '[0:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,'
+    const graph = trim
+      ? soundSpeed(piece, fmt, '[v0]', 0, 0, 48000, 'v', true) + `;[v0]atrim=start=${trim.start.toFixed(4)}:duration=${trim.keep.toFixed(4)},asetpts=PTS-STARTPTS[out]`
+      : soundSpeed(piece, fmt, '[out]', 0, 0, 48000, 'v', true)
     const args = ['-hide_banner', '-v', 'error', '-y', '-ss', String(start), '-t', String(end - start), '-i', file,
       '-filter_complex', graph, '-map', '[out]', '-vn', '-c:a', 'aac', '-b:a', '160k', out]
     return new Promise((resolve, reject) => {
@@ -44,7 +47,11 @@ export function mountVoices (app, { CACHE_DIR, wrap, httpError, resolveInSource,
     if (!(end > start)) throw httpError(400, 'The piece ends before it starts')
     const speed = cleanSpeed(b)
     if (!speed || !speed.tone) throw httpError(400, 'Only a piece with its voice raised or lowered needs this')
-    const key = crypto.createHash('sha1').update(JSON.stringify([file, st.size, st.mtimeMs, start, end, speed])).digest('hex').slice(0, 24)
+    // A chunk: made with spare footage either side, of which `keep` seconds
+    // from `trimStart` are kept.
+    const keep = Number(b.keep)
+    const trim = keep > 0 ? { start: Math.max(0, Number(b.trimStart) || 0), keep } : null
+    const key = crypto.createHash('sha1').update(JSON.stringify(['fast', file, st.size, st.mtimeMs, start, end, speed, trim])).digest('hex').slice(0, 24)
     const out = path.join(DIR, key + '.m4a')
     if (!fs.existsSync(out)) {
       if (!making.has(key)) {
@@ -52,7 +59,7 @@ export function mountVoices (app, { CACHE_DIR, wrap, httpError, resolveInSource,
           await fsp.mkdir(DIR, { recursive: true })
           const tmp = out + '.' + process.pid + '.part.m4a'
           try {
-            await render(file, start, end, speed, tmp)
+            await render(file, start, end, speed, trim, tmp)
             await fsp.rename(tmp, out)
           } catch (err) {
             await fsp.rm(tmp, { force: true }).catch(() => {})

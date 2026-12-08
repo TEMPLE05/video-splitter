@@ -119,10 +119,12 @@ export function useRubberband (yes) { rubberband = Boolean(yes) }
  * keeping its length. Rubber Band when there is one, as music apps do it;
  * otherwise faster-then-slowed, which smears a little.
  */
-function toneFilter (tone, rate) {
+function toneFilter (tone, rate, fast) {
   if (!tone) return ''
   const f = 2 ** (tone / 12)
-  if (rubberband) return `rubberband=pitch=${n6(f)}:pitchq=quality:window=standard`
+  // The preview asks for the quicker setting, so it can play almost at once;
+  // the export always takes the best.
+  if (rubberband) return fast ? `rubberband=pitch=${n6(f)}:pitchq=speed:channels=together` : `rubberband=pitch=${n6(f)}:pitchq=quality:window=standard`
   return `asetrate=${Math.max(1000, Math.round(rate * f))},aresample=${rate},${atempo(1 / f)}`
 }
 
@@ -131,11 +133,11 @@ function toneFilter (tone, rate) {
  * already in the wanted format; `before` and `after` are footage beyond the
  * piece in source seconds. Returns the text, ending at `output`.
  */
-export function soundSpeed (p, input, output, before, after, rate, tag) {
+export function soundSpeed (p, input, output, before, after, rate, tag, fast = false) {
   const sp = p.speed
   if (!sp) return `${input}anull${output}`
   // The dial's change of pitch comes last, over the whole piece at once.
-  const tone = toneFilter(sp.tone, rate)
+  const tone = toneFilter(sp.tone, rate, fast)
   if (tone) return speedOnly(p, input, `[tn${tag}]`, before, after, rate, tag) + `;[tn${tag}]${tone}${output}`
   return speedOnly(p, input, output, before, after, rate, tag)
 }

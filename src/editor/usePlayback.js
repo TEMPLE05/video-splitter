@@ -43,10 +43,11 @@ export default function usePlayback (list, committed, fps, { videoMuted, musicMu
   soundsRef.current = sounds || []
   const mutedSongsRef = useRef(musicMuted)
   mutedSongsRef.current = musicMuted
-  // Pieces whose voice was raised or lowered: their prepared sound plays (as
-  // one of the sounds), so the video's own sound stays quiet under them.
-  const voicedRef = useRef(voiced || new Set())
-  voicedRef.current = voiced || new Set()
+  // Pieces whose voice was raised or lowered: where a prepared chunk of their
+  // sound is ready it plays (as one of the sounds), and the video's own sound
+  // stays quiet there. piece id -> [[from, to], ...] in footage seconds.
+  const voicedRef = useRef(voiced || new Map())
+  voicedRef.current = voiced || new Map()
 
   const curRef = useRef(0)
   const tRef = useRef(0)
@@ -159,7 +160,8 @@ export default function usePlayback (list, committed, fps, { videoMuted, musicMu
     if (Math.abs(v.playbackRate - r) > 0.004) v.playbackRate = r
     const keep = p.pitch !== 'shift'
     if (v.preservesPitch !== keep) v.preservesPitch = keep
-    const quiet = mutedRef.current || voicedRef.current.has(p.id)
+    const ready = voicedRef.current.get(p.id)
+    const quiet = mutedRef.current || Boolean(ready && ready.some((r) => v.currentTime >= r[0] - 0.02 && v.currentTime < r[1]))
     if (v.muted !== quiet) v.muted = quiet
   }
   function syncRates () {
