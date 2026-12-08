@@ -62,6 +62,17 @@ export function newText (start, end) {
 
 export const CAPTION_LOOK = { x: 0.5, y: 0.78, size: 0.05, font: 'heavy', style: 'outline', color: '#ffffff', animIn: 'none', animOut: 'none', animLoop: 'none', hl: '#ffe14d' }
 
+/**
+ * Ready-made caption looks, one click each. Each sets the font, style, size,
+ * colours and the word-by-word highlight; where the captions sit is kept.
+ */
+export const CAPTION_PRESETS = [
+  { id: 'box', name: 'Dark box', hint: 'White words on a dark block as long as each line', look: { font: 'clean', style: 'box', size: 0.042, color: '#ffffff', animIn: 'none', animOut: 'none', animLoop: 'none', hl: '#ffd21f' } },
+  { id: 'yellow', name: 'Yellow word', hint: 'Small white words; the one being said turns yellow', look: { font: 'clean', style: 'shadow', size: 0.036, color: '#ffffff', animIn: 'none', animOut: 'none', animLoop: 'karaoke', hl: '#ffd21f' } },
+  { id: 'boxyellow', name: 'Box + yellow word', hint: 'Dark blocks, and the word being said turns yellow', look: { font: 'clean', style: 'box', size: 0.042, color: '#ffffff', animIn: 'none', animOut: 'none', animLoop: 'karaoke', hl: '#ffd21f' } },
+  { id: 'bold', name: 'Bold outline', hint: 'The big outlined captions, as they start', look: { font: 'heavy', style: 'outline', size: 0.05, color: '#ffffff', animIn: 'none', animOut: 'none', animLoop: 'none', hl: '#ffe14d' } }
+]
+
 const isDark = (hex) => {
   const n = parseInt(String(hex).slice(1), 16)
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 < 0.4

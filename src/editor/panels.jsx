@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { SPEED_MAX, SPEED_MIN, TRANSITIONS, curveOf, formatClock, isImage, lengthOf, parseClock, speedsOf } from './model.js'
 import { CURVES, speedAt, tidyKnots } from './curve.js'
-import { COLORS, CUSTOM_FONTS, FONTS, IN_ANIMS, LOOP_ANIMS, OUT_ANIMS, SIZE_MAX, SIZE_MIN, STYLES, animsOf } from './text.js'
+import { GRADES, PLAIN_GRADE } from './grade.js'
+import { CAPTION_PRESETS, COLORS, CUSTOM_FONTS, FONTS, IN_ANIMS, LOOP_ANIMS, OUT_ANIMS, SIZE_MAX, SIZE_MIN, STYLES, animsOf } from './text.js'
 import { loadFont } from './fonts.js'
 import { uploadFont } from '../api.js'
 import { BLUR_SHAPES } from './blur.js'
@@ -11,6 +12,20 @@ export function Tool ({ icon, label, hint, on, title, ...rest }) {
     <button className={'tool' + (on ? ' is-on' : '')} title={title || (hint ? `${label} (${hint})` : label)} {...rest}>
       <span className="tool__icon">{icon}</span>
       <span className="tool__label">{label}</span>
+    </button>
+  )
+}
+
+/** A ready-made caption look as a button with a little picture of it. */
+export function CaptionLookButton ({ preset, on, onPick }) {
+  const box = preset.look.style === 'box'
+  const lit = preset.look.animLoop === 'karaoke'
+  return (
+    <button className={'caplook' + (on ? ' is-on' : '')} onClick={() => onPick(preset)} title={preset.hint}>
+      <span className={'caplook__pic' + (box ? ' is-box' : '') + (preset.id === 'bold' ? ' is-bold' : '')}>
+        <span className="caplook__line">the <span className={lit ? 'is-lit' : ''}>word</span> said</span>
+      </span>
+      <span className="caplook__name">{preset.name}</span>
     </button>
   )
 }
@@ -154,7 +169,7 @@ function TimeBox ({ value, onCommit, label }) {
   )
 }
 
-export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll, onRemoveCaptions, onDelete, onClose, onUndo, onRedo, onBelow, onDuplicate }) {
+export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll, onCaptionLook, onRemoveCaptions, onDelete, onClose, onUndo, onRedo, onBelow, onDuplicate }) {
   const [tab, setTab] = useState('font')
   const [, setFontsChanged] = useState(0)
   const [fontError, setFontError] = useState(null)
@@ -215,7 +230,7 @@ export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll,
         <button className="ed__go" onClick={onClose}>Done</button>
       </div>
       <div className="ed__tabs" role="tablist">
-        {[['font', 'Font'], ['style', 'Style'], ['anim', 'Animation'], ['colour', 'Colour']].map(([k, label]) => (
+        {[...(item.caption && onCaptionLook ? [['ready', 'Ready-made']] : []), ['font', 'Font'], ['style', 'Style'], ['anim', 'Animation'], ['colour', 'Colour']].map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={'ed__tab' + (tab === k ? ' is-on' : '')} onClick={() => setTab(k)}>
             {label}
           </button>
@@ -224,6 +239,14 @@ export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll,
         {item.caption && captions > 1 ? <button className="textbtn" onClick={onStyleAll}>Use this look for all {captions} captions</button> : null}
         {item.caption && onRemoveCaptions ? <button className="textbtn textbtn--bad" onClick={onRemoveCaptions} title="Removes every caption, to start again. Ctrl+Z brings them back.">Remove all captions</button> : null}
       </div>
+      {tab === 'ready' && item.caption && onCaptionLook ? (
+        <div className="ed__textrow">
+          {CAPTION_PRESETS.map((pr) => (
+            <CaptionLookButton key={pr.id} preset={pr} on={item.font === pr.look.font && item.style === pr.look.style && (item.animLoop || 'none') === pr.look.animLoop} onPick={onCaptionLook} />
+          ))}
+          <span className="ed__panel-hint ed__grow">Changes every caption; Ctrl+Z puts them back.</span>
+        </div>
+      ) : null}
       {tab === 'font' ? (
         <div className="ed__textrow">
           {fontChoices.map(([k, f]) => (
@@ -775,6 +798,48 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
           </text>
         ) : null}
       </svg>
+    </div>
+  )
+}
+
+/**
+ * The Look tool: the picture darker or brighter, moody (less colour, more
+ * contrast), and its edges shaded (a vignette) to draw the eye to the middle,
+ * whose centre is dragged on the picture. Ready-made looks to start from.
+ */
+export function LookPanel ({ grade, onChange, onClose }) {
+  const g = { ...PLAIN_GRADE, ...(grade || {}) }
+  const set = (patch, key) => onChange({ ...g, ...patch }, key)
+  const same = (x) => ['bright', 'mood', 'vignette'].every((k) => Math.abs((x[k] || 0) - g[k]) < 0.001)
+  const slider = (label, k, min, ends, hint) => (
+    <label className="ed__panel-hint ed__vol ed__nogrow" title={hint}>
+      <span className="look__end">{ends[0]}</span>
+      <input type="range" min={min * 100} max="100" step="5" value={Math.round(g[k] * 100)} onChange={(e) => set({ [k]: Number(e.target.value) / 100 }, 'look:' + k)} aria-label={label} />
+      <span className="look__end">{ends[1]}</span>
+    </label>
+  )
+  return (
+    <div className="ed__panel ed__panel--text">
+      <div className="ed__textrow">
+        <span className="ed__panel-label ed__nogrow">Look</span>
+        {GRADES.map((x) => (
+          <Choice key={x.id} on={same(x.grade)} onClick={() => set({ ...x.grade, vx: g.vx, vy: g.vy })}>{x.name}</Choice>
+        ))}
+        <span className="ed__grow" />
+        <button className="ed__go" onClick={onClose}>Done</button>
+      </div>
+      <div className="ed__textrow">
+        {slider('Darker or brighter', 'bright', -1, ['Darker', 'Brighter'], 'Darker to the left, brighter to the right; the middle is as filmed')}
+        <span className="ed__panel-sep" />
+        {slider('Moody', 'mood', 0, ['As filmed', 'Moody'], 'Less colour and more contrast, for the dark, moody look')}
+        <span className="ed__panel-sep" />
+        {slider('Vignette', 'vignette', 0, ['Edges', 'Shaded'], 'Shades the four edges so the eye goes to the middle')}
+      </div>
+      <div className="ed__textrow">
+        <span className="ed__panel-hint ed__grow">
+          {g.vignette ? 'Drag the ring on the picture to move where the light is, onto the player.' : 'Texts and captions are never darkened.'} The export looks the same.
+        </span>
+      </div>
     </div>
   )
 }

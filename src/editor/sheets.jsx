@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatClock, isImage, speedFields } from './model.js'
 import { frameSize } from './frame.js'
+import { cleanGrade } from './grade.js'
 import { blurMasks, blurRadius, isBlur } from './blur.js'
-import { ANIMS, STYLES, animsOf, drawText, fontOf, textFrames } from './text.js'
-import { Choice } from './panels.jsx'
+import { ANIMS, CAPTION_PRESETS, STYLES, animsOf, drawText, fontOf, textFrames } from './text.js'
+import { CaptionLookButton, Choice } from './panels.jsx'
 import { Captions, Check, Download, Music } from '../icons.jsx'
 import {
   captionsStatus, deleteLook, exportJob, exportStart, exportStop, getState, installCaptions, listBucket, listLooks,
@@ -210,7 +211,7 @@ export function ExportSheet ({ video, bucket, pieces, total, hasAudio, soundOff,
   const tooLongForGif = total > 60
   // A stream copy cannot crop, fill, add pictures or text, blend or mix in a song.
   const plain = !sounds.length && !look.crop && look.canvas === 'original' && !pieces.some((p) => isImage(p) || p.transition || (p.src && p.src !== video.id) || speedFields(p).speed) &&
-    !(texts || []).length && !look.fadeIn && !look.fadeOut && quality === 'standard' && !gif
+    !(texts || []).length && !look.fadeIn && !look.fadeOut && !cleanGrade(look.grade) && quality === 'standard' && !gif
 
   async function go () {
     setBusy(true)
@@ -275,7 +276,8 @@ export function ExportSheet ({ video, bucket, pieces, total, hasAudio, soundOff,
     plural((texts || []).filter(isBlur).length, 'blur'),
     pieces.some((p) => speedFields(p).speed) ? 'speed changes' : null,
     cuts ? `${cuts} transition${cuts === 1 ? '' : 's'}` : null,
-    look.fadeIn || look.fadeOut ? 'fades' : null
+    look.fadeIn || look.fadeOut ? 'fades' : null,
+    cleanGrade(look.grade) ? 'the look' : null
   ].filter(Boolean)
 
   return (
@@ -519,7 +521,7 @@ export function AudioSheet ({ video, bucket, onClose }) {
  * first time, it offers the one-off download of the program and its language
  * model; after that it just listens and returns timed words.
  */
-export function CaptionsSheet ({ video, pieces, sounds = [], clipSound = true, existing, onWords, onRemove, onClose, auto }) {
+export function CaptionsSheet ({ video, pieces, sounds = [], clipSound = true, existing, onWords, look, onLook, onRemove, onClose, auto }) {
   const [st, setSt] = useState(null)
   const [model, setModel] = useState('base')
   // Remembered between clips: the names you keep needing are the same ones.
@@ -620,9 +622,8 @@ export function CaptionsSheet ({ video, pieces, sounds = [], clipSound = true, e
         </p>
         <ul className="sheet__points">
           <li>
-            <strong>Make your cuts first.</strong> Captions are timed to the edit as it is right
-            now. If you split, delete, trim or move pieces afterwards, captions can end up at
-            the wrong moment, and the app will offer to make them again.
+            <strong>They follow your edits.</strong> Change the speed, trim, split, move or
+            delete pieces afterwards and the captions move with the footage.
           </li>
           <li>
             <strong>Check them before you export.</strong> Speech recognition gets names and
@@ -675,6 +676,16 @@ export function CaptionsSheet ({ video, pieces, sounds = [], clipSound = true, e
                 <Choice on={listenClip} onClick={() => setListenClip((v) => !v)} disabled={working}>The clips' own sound</Choice>
                 <Choice on={listenSounds} onClick={() => setListenSounds((v) => !v)} disabled={working}>Added sounds ({sounds.length})</Choice>
                 <span className="ed__panel-hint">Leave songs out to caption only a voice-over.</span>
+              </div>
+            ) : null}
+            {onLook ? (
+              <div className="sheet__row caplooks">
+                <span className="ed__panel-label">Look</span>
+                <div className="caplooks__row">
+                  {CAPTION_PRESETS.map((pr) => (
+                    <CaptionLookButton key={pr.id} preset={pr} on={look && look.font === pr.look.font && look.style === pr.look.style && (look.animLoop || 'none') === pr.look.animLoop} onPick={onLook} />
+                  ))}
+                </div>
               </div>
             ) : null}
             <label className="opt">
@@ -734,6 +745,7 @@ export function describeLook (L) {
     parts.push(`captions in ${fontOf(L.caption.font).label}, ${STYLES[L.caption.style] || L.caption.style}${moves.length ? ', ' + moves.join(' and ') : ''}`)
   }
   if (L.fadeIn || L.fadeOut) parts.push(`fade ${L.fadeIn ? 'in ' + L.fadeIn + ' s' : ''}${L.fadeIn && L.fadeOut ? ', ' : ''}${L.fadeOut ? 'out ' + L.fadeOut + ' s' : ''}`)
+  if (L.grade && cleanGrade(L.grade)) parts.push('a look' + (L.grade.vignette ? ' with shaded edges' : ''))
   if (L.autoCaptions) parts.push('makes captions')
   return parts.join(' · ') || 'nothing yet'
 }
@@ -751,7 +763,8 @@ export function LooksSheet ({ current, onApply, onClose }) {
     crop: Boolean(current.crop),
     canvas: current.canvas !== 'original',
     caption: Boolean(current.caption),
-    fades: Boolean(current.fadeIn || current.fadeOut)
+    fades: Boolean(current.fadeIn || current.fadeOut),
+    grade: Boolean(cleanGrade(current.grade))
   }
   const [pick, setPick] = useState({ ...has, autoCaptions: Boolean(current.caption) })
   const [busy, setBusy] = useState(false)
@@ -771,6 +784,7 @@ export function LooksSheet ({ current, onApply, onClose }) {
       if (pick.canvas) Object.assign(body, { canvas: current.canvas, background: current.background, bgImage: current.bgImage })
       if (pick.caption && has.caption) body.caption = current.caption
       if (pick.fades && has.fades) Object.assign(body, { fadeIn: current.fadeIn || 0, fadeOut: current.fadeOut || 0 })
+      if (pick.grade && has.grade) body.grade = current.grade
       body.autoCaptions = Boolean(pick.autoCaptions)
       const d = await saveLook(body)
       setLooks(d.looks)
@@ -826,6 +840,7 @@ export function LooksSheet ({ current, onApply, onClose }) {
           {box('canvas', 'The shape and fill', has.canvas ? `${current.canvas} with ${current.background === 'black' ? 'a black' : current.background === 'image' ? 'a picture' : 'a blurred'} fill` : 'Keep each clip in its own shape.')}
           {box('caption', 'The caption style', has.caption ? 'Font, style, colour, size, place and animation of the captions.' : 'Make captions and style one first to include this.', has.caption)}
           {box('fades', 'The fades', has.fades ? `In ${current.fadeIn || 0} s, out ${current.fadeOut || 0} s` : 'No fades set on this clip.', has.fades)}
+          {box('grade', 'The look', has.grade ? 'How dark or bright, how moody, and the shaded edges.' : 'No look set on this clip (the Look tool).', has.grade)}
           {box('autoCaptions', 'Make captions automatically', 'When the template is used, captions are made straight away, in the saved style.')}
         </div>
 

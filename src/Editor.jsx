@@ -11,7 +11,8 @@ import { loadFonts } from './editor/fonts.js'
 
 /** The look of one caption, to copy onto others or save in a look. */
 const captionStyleOf = (c) => ({ x: c.x, y: c.y, size: c.size, font: c.font, style: c.style, color: c.color, ...animsOf(c), hl: c.hl })
-import { BlurPanel, Choice, PartsSplit, SoundPanel, SpeedPanel, TextPanel, Tool, TransitionPanel, TypedSplit } from './editor/panels.jsx'
+import { BlurPanel, Choice, LookPanel, PartsSplit, SoundPanel, SpeedPanel, TextPanel, Tool, TransitionPanel, TypedSplit } from './editor/panels.jsx'
+import { cleanGrade } from './editor/grade.js'
 import { addStrokes, fitStrokes, isBlur, markSpot, newBlur, placeAt, removeSpot, spotAt } from './editor/blur.js'
 import { AudioSheet, CaptionsSheet, ClipSheet, ExportSheet, LooksSheet, MediaSheet } from './editor/sheets.jsx'
 import usePlayback from './editor/usePlayback.js'
@@ -19,10 +20,7 @@ import {
   formatClock, imagePiece, initial, insertAfter, isImage, lengthOf, offsets as offsetsOf, parseClock, removePiece, speedsOf, splitAt,
   splitEvenly, total as totalOf, transitionWindows, trimPiece
 } from './editor/model.js'
-import {
-  Aspect, Back, Captions, Crop, Download, Grid, Minus, Music, Pause, Photo, Play, Plus, Redo, Scissors,
-  Film, Pencil, Speed, Sparkle, TextIcon, Timer, Transition, Trash, Undo, VolumeOff, VolumeOn
-} from './icons.jsx'
+import { Aspect, Back, Captions, Crop, Download, Grid, Minus, Music, Pause, Photo, Play, Plus, Redo, Scissors, Film, Pencil, Speed, Sparkle, TextIcon, Timer, Transition, Trash, Undo, VolumeOff, VolumeOn, Tone } from './icons.jsx'
 import { OLD_SERVER, getStrip, getWave, loadEdit, prepareVoice, probeVideo, saveEdit, saveProject, videoUrl } from './api.js'
 import { lanesOf } from './editor/Timeline.jsx'
 
@@ -78,7 +76,7 @@ function isPristine (e, duration) {
   const p = e.pieces
   return p.length === 1 && !isImage(p[0]) && !p[0].src && p[0].start < 1e-3 && Math.abs(p[0].end - duration) < 1e-3 && !speedMark(p[0]) &&
     !(e.sounds && e.sounds.length) && !e.music && !(e.texts && e.texts.length) && !e.look.crop && e.look.canvas === 'original' &&
-    !e.look.fadeIn && !e.look.fadeOut
+    !e.look.fadeIn && !e.look.fadeOut && !cleanGrade(e.look.grade)
 }
 
 /** A saved edit made safe to open: pieces kept inside the clip as it is now. */
@@ -542,6 +540,11 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
     commitEdit({ look: { ...look, ...patch } })
   }
 
+  /** The Look tool: the picture's tone and vignette. */
+  function setGrade (grade, key) {
+    commitEdit({ look: { ...look, grade } }, key)
+  }
+
   function onCrop (next, phase) {
     if (phase === 'move') {
       const d = { ...(edit?.look || PLAIN_LOOK), crop: next }
@@ -865,6 +868,13 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
     flash(`Removed ${n} ${n === 1 ? 'caption' : 'captions'}. Ctrl+Z brings them back.`)
   }
 
+  /** A ready-made look on every caption, and on captions made later. */
+  function captionLookAll (preset) {
+    const look = { ...(edit.captionLook || {}), ...preset.look }
+    commitEdit({ texts: (edit.texts || []).map((x) => (x.caption ? { ...x, ...preset.look } : x)), captionLook: look })
+    flash(`Captions now use ${preset.name}`)
+  }
+
   /** The style of one caption, copied to every caption. */
   function styleAllCaptions (from) {
     const look = captionStyleOf(from)
@@ -973,6 +983,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
       if (L.background === 'image') next.bgImage = L.bgImage
     }
     if (L.fadeIn !== undefined || L.fadeOut !== undefined) { next.fadeIn = L.fadeIn || 0; next.fadeOut = L.fadeOut || 0 }
+    if (L.grade !== undefined) next.grade = cleanGrade(L.grade) || undefined
     const patch = { look: next }
     if (L.caption) {
       const style = { ...L.caption, ...animsOf(L.caption) }
@@ -1109,6 +1120,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
       </header>
 
       <Stage
+          onVignette={panel === 'look' ? (spot, done) => setGrade({ ...(look.grade || {}), ...spot }, 'look:spot') : undefined}
         info={info}
         look={look}
         cropping={panel === 'crop'}
@@ -1272,6 +1284,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
           onBelow={() => textBelow(selectedText)}
           onDuplicate={() => duplicateText(selectedText)}
           onStyleAll={() => styleAllCaptions(selectedText)}
+          onCaptionLook={captionLookAll}
           onRemoveCaptions={removeCaptions}
           onDelete={() => deleteText(selectedText.id)}
           onClose={() => selectText(null)}
@@ -1306,6 +1319,9 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
           onClose={() => setPanel(null)}
         />
       ) : null}
+      {panel === 'look' ? (
+        <LookPanel grade={look.grade} onChange={setGrade} onClose={() => setPanel(null)} />
+      ) : null}
       {panel === 'sound' && selectedSound ? (
         <SoundPanel
           key={selectedSound.id}
@@ -1332,7 +1348,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         </div>
       ) : null}
 
-      <nav className={'ed__tools' + (['text', 'transition', 'sound', 'crop', 'canvas', 'speed', 'blur'].includes(panel) ? ' is-hidden' : '')} aria-label="Editing tools">
+      <nav className={'ed__tools' + (['text', 'transition', 'sound', 'crop', 'canvas', 'speed', 'blur', 'look'].includes(panel) ? ' is-hidden' : '')} aria-label="Editing tools">
         <Tool icon={<Scissors />} label="Split" hint="S" onClick={split} disabled={!hist} />
         <Tool icon={<Trash />} label="Delete" hint="Del" onClick={deleteSelected} disabled={!selected || pieces.length < 2} />
         <Tool icon={<Timer />} label="Split at…" onClick={() => togglePanel('at')} on={panel === 'at'} disabled={!hist} />
@@ -1348,6 +1364,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         <span className="ed__tools-sep" />
         <Tool icon={<Crop />} label="Crop" onClick={() => { pb.pause(); togglePanel('crop') }} on={panel === 'crop' || Boolean(look.crop)} disabled={!hist || Boolean(project)} title={project ? 'Crop is for a clip of your own; a project uses Canvas for its shape' : 'Crop'} />
         <Tool icon={<Aspect />} label="Canvas" onClick={() => togglePanel('canvas')} on={panel === 'canvas' || look.canvas !== 'original'} disabled={!hist} />
+        <Tool icon={<Tone />} label="Look" onClick={() => togglePanel('look')} on={panel === 'look' || Boolean(cleanGrade(look.grade))} disabled={!hist} title="Darker, moody, shaded edges" />
         <Tool
           icon={<Transition />}
           label="Transitions"
@@ -1424,6 +1441,8 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
           clipSound={!soundOff && clipsHaveSound}
           existing={texts.filter((x) => x.caption).length}
           onWords={setCaptions}
+          look={edit.captionLook}
+          onLook={captionLookAll}
           onRemove={() => { removeCaptions(); setSheet(null) }}
           onClose={() => setSheet(null)}
         />

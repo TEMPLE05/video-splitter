@@ -11,6 +11,7 @@ import { mountArrivals } from './arrivals.js'
 import { mountDupes } from './dupes.js'
 import { mountLookalikes } from './lookalikes.js'
 import { mountVoices } from './voices.js'
+import { PLAIN_GRADE, cleanGrade, ffmpegGrade } from '../src/editor/grade.js'
 import { mountPreviews } from './previews.js'
 import { mountLocalSend } from './localsend.js'
 import { mountEdits } from './edits.js'
@@ -517,6 +518,8 @@ function cleanLook (b) {
     look.fadeIn = num(b.fadeIn, 0, 5)
     look.fadeOut = num(b.fadeOut, 0, 5)
   }
+  // The picture's look: darker or brighter, moody, vignette.
+  if (b.grade !== undefined) look.grade = cleanGrade(b.grade) || { ...PLAIN_GRADE }
   look.autoCaptions = Boolean(b.autoCaptions)
   return look
 }
@@ -1701,7 +1704,7 @@ function runTracked (args, job, outLen) {
  * the edit keeps exactly its length and everything timed to it (song, text,
  * captions) stays where it was put.
  */
-async function render ({ main, pieces, target, withOriginal, sounds, crop, canvas, background, bgFile, at, tracks, temps, overlays, overlayBlank, blurs, quality, gif, fades, job }) {
+async function render ({ main, pieces, target, withOriginal, sounds, crop, canvas, background, bgFile, at, tracks, temps, overlays, overlayBlank, blurs, quality, gif, fades, grade, job }) {
   const meta = main.meta
   const Q = QUALITY[quality] || QUALITY.standard
   const { W, H, padded } = frameSize(meta, crop, canvas, Q.cap)
@@ -1861,6 +1864,14 @@ async function render ({ main, pieces, target, withOriginal, sounds, crop, canva
     fs.writeFileSync(list, lines.join('\n'))
     temps.push(list)
     return list
+  }
+
+  // The picture's look (Look tool): toned and its edges shaded, under any
+  // blur and text, so captions are never darkened.
+  const toned = ffmpegGrade(grade)
+  if (toned) {
+    graph.push(`${videoOut}${toned}[gr]`)
+    videoOut = '[gr]'
   }
 
   // Blurs, under the text: the whole picture blurred, then let through only
@@ -2033,6 +2044,7 @@ async function doExport (body, job) {
   }
   const background = look.background === 'black' ? 'black' : bgFile ? 'image' : 'blur'
   const fades = { in: Math.min(Math.max(Number(look.fadeIn) || 0, 0), 5), out: Math.min(Math.max(Number(look.fadeOut) || 0, 0), 5) }
+  const grade = cleanGrade(look.grade)
   const quality = QUALITY[body.quality] ? body.quality : 'standard'
   const gif = body.format === 'gif'
   const texts = Array.isArray(body.overlays) ? body.overlays : []
@@ -2045,7 +2057,7 @@ async function doExport (body, job) {
   if (gif && !body.join) throw httpError(400, 'A GIF is always one file; choose One video')
   if (gif && totalLen > 60) throw httpError(400, 'A GIF of more than a minute would be enormous; keep it under 60 seconds')
 
-  const plain = !sounds.length && !crop && canvas === 'original' && !texts.length && !blursIn.length && !fades.in && !fades.out && quality === 'standard' &&
+  const plain = !sounds.length && !crop && canvas === 'original' && !texts.length && !blursIn.length && !fades.in && !fades.out && !grade && quality === 'standard' &&
     clean.every((p) => p.kind === 'video' && p.file === file && !p.speed)
   const fast = body.mode === 'fast' && !body.join && plain
 
@@ -2136,7 +2148,7 @@ async function doExport (body, job) {
       .filter((o) => o.b > at + 0.01 && o.a < at + len - 0.01)
       .map((o) => ({ a: Math.max(0, o.a - at), b: Math.min(len, o.b - at), file: o.file }))
 
-    const common = { main, withOriginal, sounds, crop, canvas, background, bgFile, tracks, temps, overlayBlank, quality, gif, fades, job }
+    const common = { main, withOriginal, sounds, crop, canvas, background, bgFile, tracks, temps, overlayBlank, quality, gif, fades, grade, job }
     if (job) job.stage = 'Exporting'
 
     // One finished video: every piece, in order, gaps closed. Always

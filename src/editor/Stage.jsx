@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ASPECTS } from './frame.js'
 import { drawText, layoutText } from './text.js'
 import { blurRadius, isBlur, maskRect, maskUrl, spotAt } from './blur.js'
+import { cssFilter, cssVignette } from './grade.js'
 import { videoUrl } from '../api.js'
 
 export { ASPECTS }
@@ -43,7 +44,7 @@ function effect (type, m, side) {
  *
  * In crop mode the whole uncropped frame shows, with the crop box over it.
  */
-export default function Stage ({ info, clips, mainId, look, cropping, cropRatio, onCrop, pb, onClick, loading, texts, selectedTextId, onSelectText, onMoveText, blurTool, onDrawBlur, onMoveBlur }) {
+export default function Stage ({ info, clips, mainId, look, cropping, cropRatio, onCrop, pb, onClick, loading, texts, selectedTextId, onSelectText, onMoveText, blurTool, onDrawBlur, onMoveBlur, onVignette }) {
   const boxRef = useRef(null)
   const bgRef = useRef(null)
   const dragRef = useRef(null)
@@ -187,6 +188,8 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
   return (
     <div className="ed__stage" ref={boxRef} onClick={cropping ? undefined : onClick}>
       <div className="ed__frame" style={{ width: frame.w, height: frame.h }} data-layer={pb.layer} data-mix={pb.mix ? pb.mix.type + ':' + pb.mix.m.toFixed(2) : ''}>
+        {/* The picture, with the Look tool's tone on it; blurs and texts go on top. */}
+        <div className="ed__picture" style={{ filter: cropping ? '' : cssFilter(look.grade) }}>
         {picture && !cropping ? <img className="ed__bg ed__bg--pic" src={videoUrl(picture)} alt="" /> : null}
         {blur && bgVideo !== null ? <canvas ref={bgRef} className="ed__bg" /> : null}
         {blur && bgStill ? <img className="ed__bg ed__bg--img" src={videoUrl(bgStill)} alt="" /> : null}
@@ -209,6 +212,11 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
           </div>
         ) : null}
         {whiteFlash > 0 ? <div className="ed__flash" style={{ opacity: whiteFlash }} /> : null}
+        </div>
+        {!cropping && cssVignette(look.grade) ? <div className="ed__vignette" style={{ background: cssVignette(look.grade) }} /> : null}
+        {!cropping && onVignette && look.grade && look.grade.vignette ? (
+          <VignetteSpot grade={look.grade} onMove={onVignette} />
+        ) : null}
         {!cropping ? (texts || []).filter((x) => isBlur(x) && pb.t >= x.start - 1e-6 && pb.t < x.end).map((b) => {
           // The browser's own backdrop blur, cut to the drawn shape by a mask
           // stretched over wherever the area is at this moment.
@@ -260,6 +268,27 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
       </div>
       {loading ? <span className="ed__loading">Opening…</span> : null}
     </div>
+  )
+}
+
+/** The middle of the vignette, to drag onto where the action is. */
+function VignetteSpot ({ grade, onMove }) {
+  const drag = useRef(false)
+  const at = (e) => {
+    const r = e.currentTarget.parentElement.getBoundingClientRect()
+    return { vx: Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), vy: Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1) }
+  }
+  return (
+    <span
+      className="ed__vspot"
+      style={{ left: grade.vx * 100 + '%', top: grade.vy * 100 + '%' }}
+      title="Drag to move where the light is"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = true }}
+      onPointerMove={(e) => { if (drag.current) onMove(at(e), false) }}
+      onPointerUp={(e) => { if (drag.current) { drag.current = false; onMove(at(e), true) } }}
+      onPointerCancel={() => { drag.current = false }}
+    />
   )
 }
 
