@@ -44,6 +44,16 @@ const MIN_PIECE = 0.1
 const MAX_PPS = 400
 const HISTORY = 100
 const PLAIN_LOOK = { crop: null, canvas: 'original', background: 'blur' }
+
+// The tool groups in the left rail, and which group each tool's panel is in.
+const TOOL_GROUPS = [
+  { id: 'edit', label: 'Edit', hint: 'Split, trim, speed, transitions, more clips', icon: <Scissors size={20} /> },
+  { id: 'audio', label: 'Audio', hint: 'Sounds, the clip sound, pulling audio out', icon: <Music size={20} /> },
+  { id: 'text', label: 'Text', hint: 'Text, captions, templates', icon: <TextIcon size={20} /> },
+  { id: 'look', label: 'Look', hint: 'The picture\'s look, blurs', icon: <Tone size={20} /> },
+  { id: 'frame', label: 'Frame', hint: 'Crop, canvas shape and size', icon: <Aspect size={20} /> }
+]
+const PANEL_GROUP = { at: 'edit', parts: 'edit', speed: 'edit', transition: 'edit', sound: 'audio', text: 'text', look: 'look', blur: 'look', crop: 'frame', canvas: 'frame' }
 const SHAPES = ['9:16', '1:1', '4:5', '16:9']
 
 /** A fingerprint of the cuts, to tell when captions were made for other cuts. */
@@ -170,6 +180,8 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
   const [soundOff, setSoundOff] = useState(false)
   const [outMode, setOutMode] = useState('join')
   const [panel, setPanel] = useState(null)
+  // The tool group shown in the side panel when no tool's controls are open.
+  const [group, setGroup] = useState('edit')
   const [cropRatio, setCropRatio] = useState(null)
   const [sheet, setSheet] = useState(null)
   const [note, setNote] = useState(null)
@@ -965,6 +977,14 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
 
   /* ------------------------------------------------------------- speed */
 
+  // Whether the side panel shows a tool's controls (otherwise the group's tools).
+  const sideBusy = Boolean(panel) && !(panel === 'text' && !selectedText && !selectedBlur) && !(panel === 'sound' && !selectedSound)
+  // Opening a tool's controls shows its group in the rail.
+  useEffect(() => {
+    const g = PANEL_GROUP[panel]
+    if (g && g !== group) setGroup(g)
+  }, [panel]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // The piece the speed panel works on: the selected one, or the only one.
   const speedPiece = selected || (pieces.length === 1 ? pieces[0] : null)
   const tidyPiece = (p) => {
@@ -1169,60 +1189,290 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         </div>
       </header>
 
-      <Stage
-          onVignette={panel === 'look' ? (spot, done) => setGrade({ ...(look.grade || {}), ...spot }, 'look:spot') : undefined}
-        info={info}
-        look={look}
-        cropping={panel === 'crop'}
-        cropRatio={cropRatio}
-        onCrop={onCrop}
-        pb={pb}
-        clips={clips}
-        mainId={video.id}
-        onClick={() => hist && pb.toggle()}
-        loading={!hist}
-        texts={texts}
-        selectedTextId={selectedTextId}
-        onSelectText={selectText}
-        onMoveText={onMoveText}
-        blurTool={blurTool}
-        onDrawBlur={onDrawBlur}
-        onMoveBlur={onMoveBlur}
-      />
-      {/* The added song plays from here, kept in step by the playback engine. */}
-      {sounds.map((x) => (
-        <audio key={x.id} ref={(el) => pb.registerAudio(x.id, el)} src={videoUrl(x.media)} preload="auto" />
-      ))}
-      {/* Pieces with their voice raised or lowered play their prepared sound. */}
-      {voiceTracks.map((x) => (
-        <audio key={x.id + x.url} ref={(el) => pb.registerAudio(x.id, el)} src={x.url} preload="auto" />
-      ))}
+      <div className="ed2__body">
+        <nav className="ed2__rail" aria-label="Tool groups">
+          {TOOL_GROUPS.map((g) => (
+            <button key={g.id} className={'ed2__group' + (group === g.id ? ' is-on' : '')} onClick={() => { setGroup(g.id); setPanel(null) }} title={g.hint}>
+              {g.icon}<span>{g.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="ed2__main">
+        <Stage
+            onVignette={panel === 'look' ? (spot, done) => setGrade({ ...(look.grade || {}), ...spot }, 'look:spot') : undefined}
+          info={info}
+          look={look}
+          cropping={panel === 'crop'}
+          cropRatio={cropRatio}
+          onCrop={onCrop}
+          pb={pb}
+          clips={clips}
+          mainId={video.id}
+          onClick={() => hist && pb.toggle()}
+          loading={!hist}
+          texts={texts}
+          selectedTextId={selectedTextId}
+          onSelectText={selectText}
+          onMoveText={onMoveText}
+          blurTool={blurTool}
+          onDrawBlur={onDrawBlur}
+          onMoveBlur={onMoveBlur}
+        />
+        {/* The added song plays from here, kept in step by the playback engine. */}
+        {sounds.map((x) => (
+          <audio key={x.id} ref={(el) => pb.registerAudio(x.id, el)} src={videoUrl(x.media)} preload="auto" />
+        ))}
+        {/* Pieces with their voice raised or lowered play their prepared sound. */}
+        {voiceTracks.map((x) => (
+          <audio key={x.id + x.url} ref={(el) => pb.registerAudio(x.id, el)} src={x.url} preload="auto" />
+        ))}
 
-      <div className="ed__transport">
-        <button className="ctl" onClick={pb.toggle} disabled={!hist} aria-label={pb.playing ? 'Pause' : 'Play'} title="Play or pause (Space)">
-          {pb.playing ? <Pause /> : <Play />}
-        </button>
-        {voiceBusy ? <span className="ed__busy" role="status">Preparing the voice… {voiceChunks.length > 1 ? `${voiceChunks.length - voiceLeft} of ${voiceChunks.length}` : ''}</span> : voiceError ? <span className="ed__busy is-bad" role="status" title={voiceError.error}>{voiceError.error === OLD_SERVER ? 'Restart Video Splitter (Stop Video Splitter, then the desktop icon) to hear the voice dial' : 'The voice could not be prepared'}</span> : null}
-        <span className="clock ed__clock">
-          {formatClock(pb.t, true)} <span className="clock__sep">/</span> {formatClock(total, true)}
-        </span>
-        <span className="ed__status" aria-live="polite">{status}</span>
-        <div className="ed__transport-right">
-          <button
-            className="ctl"
-            onClick={() => setPreviewMuted((m) => !m)}
-            title="Mute the preview (M)"
-            aria-label={previewMuted ? 'Unmute preview' : 'Mute preview'}
-          >
-            {previewMuted ? <VolumeOff size={18} /> : <VolumeOn size={18} />}
+        <div className="ed__transport">
+          <button className="ctl" onClick={pb.toggle} disabled={!hist} aria-label={pb.playing ? 'Pause' : 'Play'} title="Play or pause (Space)">
+            {pb.playing ? <Pause /> : <Play />}
           </button>
-          <button className="ctl" onClick={() => zoomBy(1 / 1.5)} disabled={pps <= fitPps + 1e-9} title="Zoom out (−)" aria-label="Zoom out">
-            <Minus size={18} />
-          </button>
-          <button className="ctl" onClick={() => zoomBy(1.5)} disabled={pps >= MAX_PPS} title="Zoom in (+)" aria-label="Zoom in">
-            <Plus size={18} />
-          </button>
+          {voiceBusy ? <span className="ed__busy" role="status">Preparing the voice… {voiceChunks.length > 1 ? `${voiceChunks.length - voiceLeft} of ${voiceChunks.length}` : ''}</span> : voiceError ? <span className="ed__busy is-bad" role="status" title={voiceError.error}>{voiceError.error === OLD_SERVER ? 'Restart Video Splitter (Stop Video Splitter, then the desktop icon) to hear the voice dial' : 'The voice could not be prepared'}</span> : null}
+          <span className="clock ed__clock">
+            {formatClock(pb.t, true)} <span className="clock__sep">/</span> {formatClock(total, true)}
+          </span>
+          <span className="ed__status" aria-live="polite">{status}</span>
+          <div className="ed__transport-right">
+            <button
+              className="ctl"
+              onClick={() => setPreviewMuted((m) => !m)}
+              title="Mute the preview (M)"
+              aria-label={previewMuted ? 'Unmute preview' : 'Mute preview'}
+            >
+              {previewMuted ? <VolumeOff size={18} /> : <VolumeOn size={18} />}
+            </button>
+            <button className="ctl" onClick={() => zoomBy(1 / 1.5)} disabled={pps <= fitPps + 1e-9} title="Zoom out (−)" aria-label="Zoom out">
+              <Minus size={18} />
+            </button>
+            <button className="ctl" onClick={() => zoomBy(1.5)} disabled={pps >= MAX_PPS} title="Zoom in (+)" aria-label="Zoom in">
+              <Plus size={18} />
+            </button>
+          </div>
         </div>
+
+        </div>
+        {/* The chosen tool's controls, or the tools of the chosen group. */}
+        <aside className="ed2__side">
+          {panel === 'at' ? (
+            <TypedSplit total={total} onSubmit={splitAtTyped} onClose={() => setPanel(null)} />
+          ) : null}
+          {panel === 'parts' ? (
+            <PartsSplit
+              replacing={pieces.length > 1}
+              total={pieces.length > 1 ? duration : total}
+              onSubmit={splitIntoParts}
+              onClose={() => setPanel(null)}
+            />
+          ) : null}
+          {panel === 'crop' ? (
+            <div className="ed__panel">
+              <span className="ed__panel-label">Crop</span>
+              <Choice on={!cropRatio} onClick={() => pickRatio(null)}>Free</Choice>
+              {SHAPES.map((s) => (
+                <Choice key={s} on={cropRatio === ASPECTS[s]} onClick={() => pickRatio(s)}>{s}</Choice>
+              ))}
+              <span className="ed__panel-hint">Drag the box or its edges. Pull the top and bottom in to crop the height.</span>
+              <button className="ed__ghost" onClick={() => { setCropRatio(null); setLook({ crop: null }) }} disabled={!look.crop}>Reset</button>
+              <button className="ed__go" onClick={() => setPanel(null)}>Done</button>
+            </div>
+          ) : null}
+          {panel === 'canvas' ? (
+            <div className="ed__panel">
+              <span className="ed__panel-label">Shape</span>
+              <Choice on={look.canvas === 'original'} onClick={() => setLook({ canvas: 'original' })}>Original</Choice>
+              {SHAPES.map((s) => (
+                <Choice key={s} on={look.canvas === s} onClick={() => setLook({ canvas: s })}>{s}</Choice>
+              ))}
+              <span className="ed__panel-sep" />
+              <span className="ed__panel-label">Fill</span>
+              <Choice on={look.background !== 'black' && look.background !== 'image'} onClick={() => setLook({ background: 'blur' })}>Blur</Choice>
+              <Choice on={look.background === 'black'} onClick={() => setLook({ background: 'black' })}>Black</Choice>
+              <Choice
+                on={look.background === 'image'}
+                onClick={() => (look.bgImage && look.background !== 'image' ? setLook({ background: 'image' }) : (pb.pause(), setSheet('fill-pick')))}
+                title="A picture of your own behind the video"
+              >
+                {look.background === 'image' ? 'Picture ✓' : 'Picture…'}
+              </Choice>
+              {look.background === 'image' ? <button className="textbtn" onClick={() => setSheet('fill-pick')}>Change picture</button> : null}
+              <button className="ed__go" onClick={() => setPanel(null)}>Done</button>
+            </div>
+          ) : null}
+          {panel === 'blur' ? (
+            <BlurPanel draw={blurDraw} onDraw={(p) => setBlurDraw((d) => ({ ...d, ...p }))} onClose={() => setPanel(null)} />
+          ) : null}
+          {panel === 'text' && selectedBlur ? (
+            <BlurPanel
+              key={selectedBlur.id}
+              blur={selectedBlur}
+              draw={blurDraw}
+              onDraw={(p) => setBlurDraw((d) => ({ ...d, ...p }))}
+              total={total}
+              t={pb.t}
+              onChange={(patch, key) => updateText(selectedBlur.id, patch, key)}
+              onMark={markBlurSpot}
+              onUnmark={unmarkBlurSpot}
+              onGo={(T) => pb.seek(T)}
+              onDuplicate={() => duplicateText(selectedBlur)}
+              onDelete={() => deleteText(selectedBlur.id)}
+              onClose={() => selectText(null)}
+            />
+          ) : null}
+          {panel === 'text' && selectedText && !selectedBlur ? (
+            <TextPanel
+              key={selectedText.id}
+              item={selectedText}
+              fresh={freshTextId === selectedText.id}
+              onUndo={undo}
+              onRedo={redo}
+              captions={texts.filter((x) => x.caption).length}
+              onChange={(patch, key) => updateText(selectedText.id, patch, key)}
+              total={total}
+              onBelow={() => textBelow(selectedText)}
+              onDuplicate={() => duplicateText(selectedText)}
+              onStyleAll={() => styleAllCaptions(selectedText)}
+              onCaptionLook={captionLookAll}
+              onRemoveCaptions={removeCaptions}
+              onDelete={() => deleteText(selectedText.id)}
+              onClose={() => selectText(null)}
+            />
+          ) : null}
+          {panel === 'transition' ? (
+            <TransitionPanel
+              join={selectedJoin && selectedJoin < pieces.length ? selectedJoin : null}
+              piece={selectedJoin ? pieces[selectedJoin] : null}
+              count={pieces.length}
+              look={look}
+              playable={Boolean(selectedJoin && transitionWindows(pieces, durationOf)[selectedJoin])}
+              onSet={(type, d, key) => setTransition(selectedJoin, type, d, key)}
+              onAll={transitionEverywhere}
+              onFades={(patch) => setLook(patch)}
+              onClose={() => { setPanel(null); setSelectedJoin(null) }}
+            />
+          ) : null}
+          {panel === 'speed' ? (
+            <SpeedPanel
+              piece={speedPiece}
+              count={pieces.filter((p) => !isImage(p)).length}
+              at={speedAtPlayhead}
+              onSeekTo={(u) => {
+                const i = pieces.indexOf(speedPiece)
+                if (i < 0) return
+                pb.pause()
+                pb.seek(offsetsOf(pieces)[i] + intoAt(speedPiece, speedPiece.start + u * (speedPiece.end - speedPiece.start)))
+              }}
+              onChange={setSpeed}
+              onAll={speedEverywhere}
+              onClose={() => setPanel(null)}
+            />
+          ) : null}
+          {panel === 'look' ? (
+            <LookPanel grade={look.grade} onChange={setGrade} onClose={() => setPanel(null)} />
+          ) : null}
+          {panel === 'sound' && selectedSound ? (
+            <SoundPanel
+              key={selectedSound.id}
+              sound={selectedSound}
+              total={total}
+              clipSound={!soundOff}
+              canClipSound={Boolean(info?.hasAudio)}
+              onClipSound={(on) => setSoundOff(!on)}
+              onChange={(patch, key) => updateSound(selectedSound.id, patch, key)}
+              onAnother={() => { afterSound.current = null; setSheet('audio-pick') }}
+              onAfter={() => { afterSound.current = selectedSound.id; setSheet('audio-pick') }}
+              onRemove={() => { commitEdit({ sounds: (edit.sounds || []).filter((x) => x.id !== selectedSound.id) }); selectSound(null); flash('Removed that sound') }}
+              onClose={() => selectSound(null)}
+            />
+          ) : null}
+
+          {!sideBusy ? (
+            <>
+              <p className="ed2__side-title">{TOOL_GROUPS.find((g) => g.id === group)?.label}</p>
+              {group === 'edit' ? (
+                <div className="ed2__tools">
+                <Tool icon={<Scissors />} label="Split" hint="S" onClick={split} disabled={!hist} />
+                <Tool icon={<Trash />} label="Delete" hint="Del" onClick={deleteSelected} disabled={!selected || pieces.length < 2} />
+                <Tool icon={<Timer />} label="Split at…" onClick={() => togglePanel('at')} on={panel === 'at'} disabled={!hist} />
+                <Tool icon={<Grid />} label="Into parts" onClick={() => togglePanel('parts')} on={panel === 'parts'} disabled={!hist || Boolean(project)} title={project ? 'Cuts one clip into equal parts; not for projects' : 'Into parts'} />
+                <Tool
+                  icon={<Speed />}
+                  label="Speed"
+                  onClick={() => { pb.pause(); togglePanel('speed') }}
+                  on={panel === 'speed' || pieces.some((p) => speedMark(p))}
+                  disabled={!hist}
+                  title="Slow motion, fast forward, or slow then fast"
+                />
+                <Tool
+                  icon={<Transition />}
+                  label="Transitions"
+                  onClick={() => { pb.pause(); setSelectedJoin(null); togglePanel('transition') }}
+                  on={panel === 'transition' || pieces.some((p) => p.transition) || Boolean(look.fadeIn || look.fadeOut)}
+                  disabled={!hist}
+                />
+                <Tool icon={<Film />} label="Add clip" onClick={() => { pb.pause(); setSheet('clip-pick') }} disabled={!hist} />
+                <Tool icon={<Photo />} label="Add picture" onClick={() => { pb.pause(); setSheet('image-pick') }} disabled={!hist} />
+                </div>
+              ) : null}
+              {group === 'audio' ? (
+                <div className="ed2__tools">
+                <Tool
+                  icon={<Music />}
+                  label="Add sound"
+                  onClick={() => { pb.pause(); setSheet('audio-pick') }}
+                  on={panel === 'sound' || sounds.length > 0}
+                  disabled={!hist}
+                />
+                <Tool
+                  icon={soundOff ? <VolumeOff /> : <VolumeOn />}
+                  label={soundOff ? 'Clip sound off' : 'Clip sound'}
+                  onClick={() => setSoundOff((s) => !s)}
+                  on={soundOff}
+                  disabled={!info || !clipsHaveSound}
+                  title={info && !clipsHaveSound ? 'The clips here have no sound' : 'Turn the clips\' own sound off, for the preview and the export'}
+                />
+                {!project ? <Tool icon={<Download />} label="Extract audio" onClick={() => { pb.pause(); setSheet('audio') }} disabled={!info || !info.hasAudio} /> : null}
+                </div>
+              ) : null}
+              {group === 'text' ? (
+                <div className="ed2__tools">
+                <Tool icon={<TextIcon />} label="Text" onClick={addText} disabled={!hist} />
+                <Tool
+                  icon={<Captions />}
+                  label="Captions"
+                  onClick={() => { pb.pause(); setSheet('captions') }}
+                  on={texts.some((x) => x.caption)}
+                  disabled={!info || !(info.hasAudio || anySound)}
+                  title={info && !(info.hasAudio || anySound) ? 'Nothing in this edit has sound to caption yet' : 'Auto captions from the speech, voice-overs included'}
+                />
+                <Tool icon={<Sparkle />} label="Templates" onClick={() => { pb.pause(); setSheet('looks') }} disabled={!hist} />
+                </div>
+              ) : null}
+              {group === 'look' ? (
+                <div className="ed2__tools">
+                <Tool icon={<Tone />} label="Look" onClick={() => togglePanel('look')} on={panel === 'look' || Boolean(cleanGrade(look.grade))} disabled={!hist} title="Darker, moody, shaded edges" />
+                <Tool
+                  icon={<Pencil />}
+                  label="Blur"
+                  onClick={startBlur}
+                  on={panel === 'blur' || Boolean(selectedBlur)}
+                  disabled={!hist}
+                  title="Blur out part of the picture: a face, a name, a number plate"
+                />
+                </div>
+              ) : null}
+              {group === 'frame' ? (
+                <div className="ed2__tools">
+                <Tool icon={<Crop />} label="Crop" onClick={() => { pb.pause(); togglePanel('crop') }} on={panel === 'crop' || Boolean(look.crop)} disabled={!hist || Boolean(project)} title={project ? 'Crop is for a clip of your own; a project uses Canvas for its shape' : 'Crop'} />
+                <Tool icon={<Aspect />} label="Canvas" onClick={() => togglePanel('canvas')} on={panel === 'canvas' || look.canvas !== 'original'} disabled={!hist} />
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </aside>
       </div>
 
       <Timeline
@@ -1248,145 +1498,9 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         onTrim={onTrim}
         onReorder={reorder}
         onZoom={zoomBy}
-        compact={['text', 'transition', 'sound', 'crop', 'canvas', 'speed', 'blur'].includes(panel)}
         onSound={onSound}
         onAddMusic={() => { pb.pause(); setSheet('audio-pick') }}
       />
-
-      {/* Everything under the timeline. It gives way, scrolling if it must,
-          before the picture does: the picture keeps about half the window. */}
-      <div className="ed__dock">
-      {panel === 'at' ? (
-        <TypedSplit total={total} onSubmit={splitAtTyped} onClose={() => setPanel(null)} />
-      ) : null}
-      {panel === 'parts' ? (
-        <PartsSplit
-          replacing={pieces.length > 1}
-          total={pieces.length > 1 ? duration : total}
-          onSubmit={splitIntoParts}
-          onClose={() => setPanel(null)}
-        />
-      ) : null}
-      {panel === 'crop' ? (
-        <div className="ed__panel">
-          <span className="ed__panel-label">Crop</span>
-          <Choice on={!cropRatio} onClick={() => pickRatio(null)}>Free</Choice>
-          {SHAPES.map((s) => (
-            <Choice key={s} on={cropRatio === ASPECTS[s]} onClick={() => pickRatio(s)}>{s}</Choice>
-          ))}
-          <span className="ed__panel-hint">Drag the box or its edges. Pull the top and bottom in to crop the height.</span>
-          <button className="ed__ghost" onClick={() => { setCropRatio(null); setLook({ crop: null }) }} disabled={!look.crop}>Reset</button>
-          <button className="ed__go" onClick={() => setPanel(null)}>Done</button>
-        </div>
-      ) : null}
-      {panel === 'canvas' ? (
-        <div className="ed__panel">
-          <span className="ed__panel-label">Shape</span>
-          <Choice on={look.canvas === 'original'} onClick={() => setLook({ canvas: 'original' })}>Original</Choice>
-          {SHAPES.map((s) => (
-            <Choice key={s} on={look.canvas === s} onClick={() => setLook({ canvas: s })}>{s}</Choice>
-          ))}
-          <span className="ed__panel-sep" />
-          <span className="ed__panel-label">Fill</span>
-          <Choice on={look.background !== 'black' && look.background !== 'image'} onClick={() => setLook({ background: 'blur' })}>Blur</Choice>
-          <Choice on={look.background === 'black'} onClick={() => setLook({ background: 'black' })}>Black</Choice>
-          <Choice
-            on={look.background === 'image'}
-            onClick={() => (look.bgImage && look.background !== 'image' ? setLook({ background: 'image' }) : (pb.pause(), setSheet('fill-pick')))}
-            title="A picture of your own behind the video"
-          >
-            {look.background === 'image' ? 'Picture ✓' : 'Picture…'}
-          </Choice>
-          {look.background === 'image' ? <button className="textbtn" onClick={() => setSheet('fill-pick')}>Change picture</button> : null}
-          <button className="ed__go" onClick={() => setPanel(null)}>Done</button>
-        </div>
-      ) : null}
-      {panel === 'blur' ? (
-        <BlurPanel draw={blurDraw} onDraw={(p) => setBlurDraw((d) => ({ ...d, ...p }))} onClose={() => setPanel(null)} />
-      ) : null}
-      {panel === 'text' && selectedBlur ? (
-        <BlurPanel
-          key={selectedBlur.id}
-          blur={selectedBlur}
-          draw={blurDraw}
-          onDraw={(p) => setBlurDraw((d) => ({ ...d, ...p }))}
-          total={total}
-          t={pb.t}
-          onChange={(patch, key) => updateText(selectedBlur.id, patch, key)}
-          onMark={markBlurSpot}
-          onUnmark={unmarkBlurSpot}
-          onGo={(T) => pb.seek(T)}
-          onDuplicate={() => duplicateText(selectedBlur)}
-          onDelete={() => deleteText(selectedBlur.id)}
-          onClose={() => selectText(null)}
-        />
-      ) : null}
-      {panel === 'text' && selectedText && !selectedBlur ? (
-        <TextPanel
-          key={selectedText.id}
-          item={selectedText}
-          fresh={freshTextId === selectedText.id}
-          onUndo={undo}
-          onRedo={redo}
-          captions={texts.filter((x) => x.caption).length}
-          onChange={(patch, key) => updateText(selectedText.id, patch, key)}
-          total={total}
-          onBelow={() => textBelow(selectedText)}
-          onDuplicate={() => duplicateText(selectedText)}
-          onStyleAll={() => styleAllCaptions(selectedText)}
-          onCaptionLook={captionLookAll}
-          onRemoveCaptions={removeCaptions}
-          onDelete={() => deleteText(selectedText.id)}
-          onClose={() => selectText(null)}
-        />
-      ) : null}
-      {panel === 'transition' ? (
-        <TransitionPanel
-          join={selectedJoin && selectedJoin < pieces.length ? selectedJoin : null}
-          piece={selectedJoin ? pieces[selectedJoin] : null}
-          count={pieces.length}
-          look={look}
-          playable={Boolean(selectedJoin && transitionWindows(pieces, durationOf)[selectedJoin])}
-          onSet={(type, d, key) => setTransition(selectedJoin, type, d, key)}
-          onAll={transitionEverywhere}
-          onFades={(patch) => setLook(patch)}
-          onClose={() => { setPanel(null); setSelectedJoin(null) }}
-        />
-      ) : null}
-      {panel === 'speed' ? (
-        <SpeedPanel
-          piece={speedPiece}
-          count={pieces.filter((p) => !isImage(p)).length}
-          at={speedAtPlayhead}
-          onSeekTo={(u) => {
-            const i = pieces.indexOf(speedPiece)
-            if (i < 0) return
-            pb.pause()
-            pb.seek(offsetsOf(pieces)[i] + intoAt(speedPiece, speedPiece.start + u * (speedPiece.end - speedPiece.start)))
-          }}
-          onChange={setSpeed}
-          onAll={speedEverywhere}
-          onClose={() => setPanel(null)}
-        />
-      ) : null}
-      {panel === 'look' ? (
-        <LookPanel grade={look.grade} onChange={setGrade} onClose={() => setPanel(null)} />
-      ) : null}
-      {panel === 'sound' && selectedSound ? (
-        <SoundPanel
-          key={selectedSound.id}
-          sound={selectedSound}
-          total={total}
-          clipSound={!soundOff}
-          canClipSound={Boolean(info?.hasAudio)}
-          onClipSound={(on) => setSoundOff(!on)}
-          onChange={(patch, key) => updateSound(selectedSound.id, patch, key)}
-          onAnother={() => { afterSound.current = null; setSheet('audio-pick') }}
-          onAfter={() => { afterSound.current = selectedSound.id; setSheet('audio-pick') }}
-          onRemove={() => { commitEdit({ sounds: (edit.sounds || []).filter((x) => x.id !== selectedSound.id) }); selectSound(null); flash('Removed that sound') }}
-          onClose={() => selectSound(null)}
-        />
-      ) : null}
 
       {staleCaptions ? (
         <div className="ed__notice" role="status">
@@ -1398,70 +1512,6 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         </div>
       ) : null}
 
-      <nav className={'ed__tools' + (['text', 'transition', 'sound', 'crop', 'canvas', 'speed', 'blur', 'look'].includes(panel) ? ' is-hidden' : '')} aria-label="Editing tools">
-        <Tool icon={<Scissors />} label="Split" hint="S" onClick={split} disabled={!hist} />
-        <Tool icon={<Trash />} label="Delete" hint="Del" onClick={deleteSelected} disabled={!selected || pieces.length < 2} />
-        <Tool icon={<Timer />} label="Split at…" onClick={() => togglePanel('at')} on={panel === 'at'} disabled={!hist} />
-        <Tool icon={<Grid />} label="Into parts" onClick={() => togglePanel('parts')} on={panel === 'parts'} disabled={!hist || Boolean(project)} title={project ? 'Cuts one clip into equal parts; not for projects' : 'Into parts'} />
-        <Tool
-          icon={<Speed />}
-          label="Speed"
-          onClick={() => { pb.pause(); togglePanel('speed') }}
-          on={panel === 'speed' || pieces.some((p) => speedMark(p))}
-          disabled={!hist}
-          title="Slow motion, fast forward, or slow then fast"
-        />
-        <span className="ed__tools-sep" />
-        <Tool icon={<Crop />} label="Crop" onClick={() => { pb.pause(); togglePanel('crop') }} on={panel === 'crop' || Boolean(look.crop)} disabled={!hist || Boolean(project)} title={project ? 'Crop is for a clip of your own; a project uses Canvas for its shape' : 'Crop'} />
-        <Tool icon={<Aspect />} label="Canvas" onClick={() => togglePanel('canvas')} on={panel === 'canvas' || look.canvas !== 'original'} disabled={!hist} />
-        <Tool icon={<Tone />} label="Look" onClick={() => togglePanel('look')} on={panel === 'look' || Boolean(cleanGrade(look.grade))} disabled={!hist} title="Darker, moody, shaded edges" />
-        <Tool
-          icon={<Transition />}
-          label="Transitions"
-          onClick={() => { pb.pause(); setSelectedJoin(null); togglePanel('transition') }}
-          on={panel === 'transition' || pieces.some((p) => p.transition) || Boolean(look.fadeIn || look.fadeOut)}
-          disabled={!hist}
-        />
-        <Tool icon={<Film />} label="Add clip" onClick={() => { pb.pause(); setSheet('clip-pick') }} disabled={!hist} />
-        <span className="ed__tools-sep" />
-        <Tool icon={<Sparkle />} label="Templates" onClick={() => { pb.pause(); setSheet('looks') }} disabled={!hist} />
-        <Tool icon={<TextIcon />} label="Text" onClick={addText} disabled={!hist} />
-        <Tool
-          icon={<Pencil />}
-          label="Blur"
-          onClick={startBlur}
-          on={panel === 'blur' || Boolean(selectedBlur)}
-          disabled={!hist}
-          title="Blur out part of the picture: a face, a name, a number plate"
-        />
-        <Tool
-          icon={<Captions />}
-          label="Captions"
-          onClick={() => { pb.pause(); setSheet('captions') }}
-          on={texts.some((x) => x.caption)}
-          disabled={!info || !(info.hasAudio || anySound)}
-          title={info && !(info.hasAudio || anySound) ? 'Nothing in this edit has sound to caption yet' : 'Auto captions from the speech, voice-overs included'}
-        />
-        <Tool icon={<Photo />} label="Add picture" onClick={() => { pb.pause(); setSheet('image-pick') }} disabled={!hist} />
-        <span className="ed__tools-sep" />
-        <Tool
-          icon={<Music />}
-          label="Add sound"
-          onClick={() => { pb.pause(); setSheet('audio-pick') }}
-          on={panel === 'sound' || sounds.length > 0}
-          disabled={!hist}
-        />
-        <Tool
-          icon={soundOff ? <VolumeOff /> : <VolumeOn />}
-          label={soundOff ? 'Clip sound off' : 'Clip sound'}
-          onClick={() => setSoundOff((s) => !s)}
-          on={soundOff}
-          disabled={!info || !clipsHaveSound}
-          title={info && !clipsHaveSound ? 'The clips here have no sound' : 'Turn the clips\' own sound off, for the preview and the export'}
-        />
-        {!project ? <Tool icon={<Download />} label="Extract audio" onClick={() => { pb.pause(); setSheet('audio') }} disabled={!info || !info.hasAudio} /> : null}
-      </nav>
-      </div>
 
       {sheet === 'export' ? (
         <ExportSheet

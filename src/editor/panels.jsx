@@ -770,10 +770,10 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
           </g>
         ))}
         <text className="curve__word" x={x1 - 4} y={GRAPH_PAD + 12} textAnchor="end">Faster ↑</text>
-        <text className="curve__word" x={x1 - 4} y={yOf(1, h) - 5} textAnchor="end">Normal</text>
+        <text className="curve__word" x={x0 + 40} y={yOf(1, h) - 5}>Normal</text>
         <text className="curve__word" x={x1 - 4} y={h - GRAPH_PAD - 4} textAnchor="end">Slower ↓</text>
         <text className="curve__word" x={x0 + 4} y={h - 3}>start</text>
-        <text className="curve__word" x={(x0 + x1) / 2} y={h - 3} textAnchor="middle">drag a dot up to speed up, down to slow down</text>
+        {w > 520 ? <text className="curve__word" x={(x0 + x1) / 2} y={h - 3} textAnchor="middle">drag a dot up to speed up, down to slow down</text> : null}
         <polyline className="curve__line" points={pts.join(' ')} />
         {at != null && at >= 0 && at <= 1 ? <line className="curve__head" x1={xOf(at)} x2={xOf(at)} y1={4} y2={h - 4} /> : null}
         {knots.map((q, i) => (
