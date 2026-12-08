@@ -115,8 +115,12 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
     checkLookalikes(id).then((r) => { if (!stale) setAlike({ id, matches: r.matches || [], me: r.me }) }).catch(() => { if (!stale) setAlike({ id, matches: [] }) })
     return () => { stale = true }
   }, [current && current.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Both checks answer at their own pace (an exact copy is a look-alike too,
+  // and is usually found second). Nothing shows until both have answered,
+  // then only one note: an exact copy wins, being certain.
+  const bothChecked = current && dupes.id === current.id && (alike.id === current.id || !state.tools)
   const twinIds = new Set(twins.map((m) => m.id))
-  const alikes = current && alike.id === current.id && !twins.length ? alike.matches.filter((m) => !twinIds.has(m.id)) : []
+  const alikes = bothChecked && !twins.length ? alike.matches.filter((m) => !twinIds.has(m.id)) : []
 
   /** What Compare's buttons do here: the new video on the left, the bucket's on the right. */
   async function keepFromCompare (which) {
@@ -136,7 +140,8 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
       if (!r.trashed.length) throw new Error('Windows would not move ' + match.name + ' to the Recycle Bin')
       const bucket = state.buckets.find((b) => b.id === match.bucketId)
       setComparing(null)
-      if (bucket) await fileInto(bucket)
+      setDupes((d) => ({ ...d, matches: d.matches.filter((m) => m.id !== match.id) }))
+      if (bucket) await fileInto(bucket, { replacing: true })
       return
     }
     setComparing(null)
@@ -209,10 +214,11 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
    * Waiting for the round trip made filing feel broken on a big folder: the
    * count sat still for half a second and further clicks were swallowed.
    */
-  async function fileInto (bucket) {
+  async function fileInto (bucket, { replacing } = {}) {
     if (!current || inFlight.current.has(current.id)) return
-    // Already in that bucket: it stays where it is and the note says so.
-    if (twinIn.has(bucket.id)) { setNudge((n) => n + 1); return }
+    // Already in that bucket: it stays where it is and the note says so
+    // (unless the copy there was just sent to the Recycle Bin to make way).
+    if (twinIn.has(bucket.id) && !replacing) { setNudge((n) => n + 1); return }
     const item = current
     inFlight.current.add(item.id)
 
@@ -561,7 +567,7 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
         </div>
       ) : null}
 
-      {twins.length ? (
+      {bothChecked && twins.length ? (
         <div className={'dupe' + (nudge ? ' is-nudged' : '')} key={nudge} role="status">
           <span>
             Already in <strong>{twins[0].bucket}</strong>
