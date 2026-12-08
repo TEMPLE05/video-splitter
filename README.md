@@ -235,7 +235,9 @@ video twice first, then cuts. Click one to compare it the same way.
 How it works: each video gets a fingerprint once, five tiny snapshots a
 second boiled down to their broad shapes, which quality, size, watermarks and
 black bars barely change. Two videos match when their snapshots line up at one
-steady time offset. The first time, every video in your buckets is
+steady time offset, and only if what lines up includes several clearly
+different moments: a clip that is one steady picture (dark, or mostly black
+bars) cannot match a long video just because it is laid out alike. The first time, every video in your buckets is
 fingerprinted in the background at low priority, a second or two for a short
 clip, so a big library takes a while; you can keep using the app, and the
 library's Look-alikes window shows how far it has got. After that, each new
@@ -471,6 +473,8 @@ its label shows the speed.
   [Rubber Band](https://breakfastquay.com/rubberband/), the pitch changer music
   apps use, so it stays clean, with no echo. The preview plays that same
   sound, after a moment of "Preparing the voice…" whenever you change the dial
+  (about a second: the part at the playhead is made first, the rest while you
+  play)
   or the speed, so what you hear is what you export.
 - **Smooth slow motion**, offered when a piece is slowed down, makes up
   in-between frames in the export so slow footage glides instead of
@@ -577,6 +581,16 @@ timeline.
   captions.
 - **Listen to** chooses what is heard: the clips' own sound, the added sounds
   (a voice-over, say), or both. Leave a song out to caption only the voice.
+- **Ready-made looks**, one click each, in the Captions window and the
+  **Ready-made** tab of any caption: **Dark box** (white words on a dark block
+  as long as each line), **Yellow word** (small white words, the one being
+  said turning yellow), **Box + yellow word**, and **Bold outline**. They
+  change every caption, and captions made later.
+- **They hear the voice as filmed.** Even on a piece slowed down, sped up or
+  with its voice raised, the captions program listens to the clip as it was
+  recorded, which it understands far better, then places the words onto your
+  edit. Word timings are tidied, so a caption never hangs on screen through a
+  pause or flashes past too fast to read.
 - **Word by word** is an animation for captions: the word being spoken lights
   up in a second colour. **Use this look for all captions** copies one
   caption's font, style, colour, size, place and animation to every caption.
@@ -589,9 +603,24 @@ offline. A short clip takes a few seconds; a nine-minute episode about a
 minute. On macOS and Linux, install whisper.cpp so `whisper-cli` is on your
 PATH and the app uses that instead.
 
+### Look
+
+**Look** tones the picture, the way moody edits do:
+
+- **Darker / Brighter**, from the middle (as filmed) either way.
+- **Moody**: less colour and more contrast, the dark, serious look.
+- **Vignette**: shades the four edges so the eye goes to the middle, from
+  barely there to strong. Drag the ring on the picture to move the light onto
+  the player.
+
+**Moody**, **Darker** and **Spotlight** are ready-made starting points. Texts
+and captions are never darkened, and the export looks the same as the
+preview. The vignette stays where you put it; it does not follow anyone
+around.
+
 ### Templates
 
-A template is a saved crop, shape and fill, caption style and fades, under a
+A template is a saved crop, shape and fill, caption style, look and fades, under a
 name such as "TikTok vertical". In **Templates**, type a name at the top, tick
 the parts to include and save; the list below puts a saved template on any
 clip in one go. A template can also make the captions straight away, in its
@@ -785,6 +814,7 @@ src/ConfirmRemove.jsx Checks a bucket's contents before allowing removal
 src/Editor.jsx        The editor screen and its tools
 src/editor/model.js   The edit as a list of pieces, and the operations on it
 src/editor/curve.js   Speed curves: the maths the preview and the export share
+src/editor/grade.js   The Look tool: tone and vignette, for the preview and the export
 src/editor/follow.js  Captions that follow the video when speeds and cuts change
 src/editor/Timeline.jsx    Canvas timeline: frames, waveform, trimming, moving, cuts
 src/editor/usePlayback.js  Plays the edit: two players, clips, pictures, transitions, song
