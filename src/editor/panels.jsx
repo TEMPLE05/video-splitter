@@ -340,7 +340,7 @@ const FADE_STEPS = [0, 0.5, 1, 2]
  * Transitions between pieces, and fading the whole video in and out. A cut is
  * chosen by clicking its small square on the timeline.
  */
-export function TransitionPanel ({ join, piece, count, look, playable, onSet, onAll, onFades, onClose }) {
+export function TransitionPanel ({ join, piece, count, look, playable, onSet, onAll, onFades, onBlend, onClose }) {
   const t = piece?.transition || null
   const d = t ? t.d : 0.6
   return (
@@ -372,6 +372,17 @@ export function TransitionPanel ({ join, piece, count, look, playable, onSet, on
             <span className="ed__vol-n">{d.toFixed(1)} s</span>
           </label>
           {count > 2 ? <button className="ed__ghost" onClick={() => onAll(t.type, d)}>Use on every cut</button> : null}
+        </div>
+      ) : null}
+      {join && !t && onBlend ? (
+        <div className="ed__textrow">
+          <span className="ed__panel-label ed__nogrow">Sound across the cut</span>
+          {[0, 0.15, 0.3, 0.5].map((b) => (
+            <Choice key={b} on={(piece?.blend || 0) === b} onClick={() => onBlend(b)} title={b ? 'The voice before the cut carries on for a moment, fading out, while the one after fades in, so the jump in the sound disappears' : 'A plain cut (still with a tiny fade, so it never clicks)'}>
+              {b ? `Blend ${b} s` : 'Plain'}
+            </Choice>
+          ))}
+          <p className="ed__panel-hint">Overlapping the sound hides the jump at a cut; lay a clip over the cut too and nobody sees it either. You hear the blend in the export.</p>
         </div>
       ) : null}
       {join && t && !playable ? (

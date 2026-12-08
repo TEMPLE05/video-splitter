@@ -1782,7 +1782,13 @@ async function render ({ main, pieces, target, withOriginal, sounds, crop, canva
         graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${len}[a${i}]`)
       } else {
         graph.push(soundSpeed(p, `[${i}:a:0]${AFMT},`, `[as${i}]`, srcExt[i].before, srcExt[i].after, 48000, i))
-        graph.push(`[as${i}]apad,atrim=duration=${len},asetpts=PTS-STARTPTS[a${i}]`)
+        // A tiny fade at each plain cut, so it never clicks; a longer one in
+        // where the sound is blended across the cut before this piece.
+        const plainIn = i > 0 && !joins[i]
+        const plainOut = i < pieces.length - 1 && !joins[i + 1]
+        const fadeIn = plainIn ? Math.max(0.015, p.blend || 0) : 0
+        const fades = [fadeIn ? `afade=t=in:d=${fadeIn.toFixed(4)}` : null, plainOut ? `afade=t=out:st=${Math.max(0, len - 0.015).toFixed(4)}:d=0.015` : null].filter(Boolean).join(',')
+        graph.push(`[as${i}]apad,atrim=duration=${len},asetpts=PTS-STARTPTS${fades ? ',' + fades : ''}[a${i}]`)
       }
     }
   })
@@ -1831,6 +1837,28 @@ async function render ({ main, pieces, target, withOriginal, sounds, crop, canva
   let audioOut = withOriginal ? '[base]' : null
   let next = pieces.length + fillLengths.length
   const added = []
+
+  // Sound blended across a plain cut: the piece before carries on past the
+  // cut for a moment, fading out, under the next one fading in.
+  if (withOriginal && !gif) {
+    let pos = 0
+    pieces.forEach((p, k) => {
+      const startHere = pos
+      pos += pieceLength(p) + ext[k].before + ext[k].after - (joins[k + 1] ? joins[k + 1].d : 0)
+      const prev = pieces[k - 1]
+      if (!k || joins[k] || !p.blend || p.kind === 'image' || !prev || prev.kind === 'image' || !prev.meta.hasAudio) return
+      const vb = prev.speed ? prev.speed.b : 1
+      const room = Math.max(0, (prev.meta.duration || prev.end) - prev.end)
+      const tail = Math.min(p.blend, room / vb)
+      if (tail < 0.03) return
+      args.push('-ss', String(prev.end), '-t', String(tail * vb + 0.05), '-i', prev.file)
+      const tailPiece = { start: 0, end: tail * vb, speed: prev.speed ? { ...prev.speed, knots: [{ u: 0, v: vb }, { u: 1, v: vb }], a: vb, b: vb, steady: true } : null }
+      graph.push(soundSpeed(tailPiece, `[${next}:a:0]${AFMT},`, `[tl${next}]`, 0, 0, 48000, 't' + next))
+      graph.push(`[tl${next}]atrim=duration=${tail.toFixed(4)},asetpts=PTS-STARTPTS,afade=t=out:st=0:d=${tail.toFixed(4)},adelay=${Math.round(startHere * 1000)}:all=1,apad,atrim=duration=${total}[snd${next}]`)
+      added.push(`[snd${next}]`)
+      next += 1
+    })
+  }
   for (const snd of gif ? [] : sounds || []) {
     const from = Math.max(snd.at, at)
     const to = Math.min(snd.at + snd.len, at + total)
@@ -2017,7 +2045,7 @@ async function doExport (body, job) {
     const end = Math.min(pm.duration || Number(seg.end), Number(seg.end))
     if (!(end > start)) throw httpError(400, 'A segment ends before it starts')
     if (end - start < 0.05) throw httpError(400, 'A segment is too short to export')
-    clean.push({ kind: 'video', file: pfile, meta: pm, start, end, transition, speed: cleanSpeed(seg) })
+    clean.push({ kind: 'video', file: pfile, meta: pm, start, end, transition, speed: cleanSpeed(seg), blend: Math.min(Math.max(Number(seg.blend) || 0, 0), 1) })
   }
 
   // Sounds laid over the edit. An older edit sends one song as `music`,

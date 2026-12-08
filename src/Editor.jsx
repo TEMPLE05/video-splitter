@@ -1375,6 +1375,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
               onSet={(type, d, key) => setTransition(selectedJoin, type, d, key)}
               onAll={transitionEverywhere}
               onFades={(patch) => setLook(patch)}
+              onBlend={(b) => commitEdit({ pieces: pieces.map((p, i) => (i === selectedJoin ? { ...p, blend: b || undefined } : p)) })}
               onClose={() => { setPanel(null); setSelectedJoin(null) }}
             />
           ) : null}

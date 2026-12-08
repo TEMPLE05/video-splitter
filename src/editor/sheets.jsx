@@ -188,7 +188,7 @@ const plural = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : null)
 const segmentsOf = (pieces, mainId) => pieces.map((p) => {
   const t = p.transition ? { transition: p.transition } : {}
   if (isImage(p)) return { kind: 'image', image: p.image, length: p.end - p.start, ...t }
-  return { ...(p.src && p.src !== mainId ? { src: p.src } : {}), start: p.start, end: p.end, ...speedFields(p), ...t }
+  return { ...(p.src && p.src !== mainId ? { src: p.src } : {}), start: p.start, end: p.end, ...speedFields(p), ...t, ...(p.blend ? { blend: p.blend } : {}) }
 })
 
 export function ExportSheet ({ video, bucket, pieces, total, hasAudio, soundOff, onSoundOff, sounds, look, texts, info, mode, onMode, onClose }) {
