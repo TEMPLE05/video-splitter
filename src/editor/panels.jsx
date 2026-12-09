@@ -341,6 +341,52 @@ const FADE_STEPS = [0, 0.5, 1, 2]
  * Transitions between pieces, and fading the whole video in and out. A cut is
  * chosen by clicking its small square on the timeline.
  */
+/** Punch in: a piece zoomed in a little, the trick that makes jump cuts look meant. */
+export function ZoomPanel ({ piece, count, onZoom, onAlternate, onClose }) {
+  const z = piece && !isImage(piece) ? piece.zoom || 1 : null
+  return (
+    <div className="ed__panel ed__panel--text">
+      <div className="ed__textrow">
+        <span className="ed__panel-label ed__nogrow">Punch in</span>
+        {z === null ? <p className="ed__panel-hint">Tap a piece of video on the timeline first.</p> : [1, 1.1, 1.2, 1.3].map((v) => (
+          <Choice key={v} on={Math.abs(z - v) < 0.01} onClick={() => onZoom(v)}>{v === 1 ? 'Off' : Math.round(v * 100) + '%'}</Choice>
+        ))}
+      </div>
+      <p className="ed__panel-hint">Zooming in a little on every other piece makes a jump between two takes look meant.</p>
+      <div className="ed__textrow">
+        {count > 1 ? <button className="ed__ghost" onClick={onAlternate}>Every other piece</button> : null}
+        <span className="ed__grow" />
+        <button className="ed__go" onClick={onClose}>Done</button>
+      </div>
+    </div>
+  )
+}
+
+/** Cut the quiet parts: pauses longer than a chosen length, cut out. */
+export function QuietPanel ({ found, gap, onGap, onCut, onClose }) {
+  return (
+    <div className="ed__panel ed__panel--text">
+      <div className="ed__textrow">
+        <span className="ed__panel-label ed__nogrow">Cut the quiet parts</span>
+      </div>
+      <div className="ed__textrow">
+        <span className="ed__panel-hint ed__nogrow">Pauses longer than</span>
+        {[0.4, 0.6, 1, 1.5].map((g) => (
+          <Choice key={g} on={gap === g} onClick={() => onGap(g)}>{g} s</Choice>
+        ))}
+      </div>
+      <p className="ed__panel-hint">
+        {found === null ? 'Looking at the sound…' : found.count ? `Found ${found.count} ${found.count === 1 ? 'pause' : 'pauses'}, ${found.seconds.toFixed(1)} s in all. A little is kept either side so no word is clipped; captions move with the cuts; Ctrl+Z puts it all back.` : 'No pauses that long were found.'}
+      </p>
+      <div className="ed__textrow">
+        <button className="ed__go" onClick={onCut} disabled={!found || !found.count}>Cut them</button>
+        <span className="ed__grow" />
+        <button className="ed__ghost" onClick={onClose}>Done</button>
+      </div>
+    </div>
+  )
+}
+
 export function TransitionPanel ({ join, piece, count, look, playable, onSet, onAll, onFades, onBlend, onCover, onClose }) {
   const t = piece?.transition || null
   const d = t ? t.d : 0.6
@@ -878,7 +924,13 @@ export function LayerPanel ({ layer, total, onChange, onDelete, onClose }) {
           <Choice key={k} on={layer.style === k} onClick={() => set(styleOf(k))}>{s.label}</Choice>
         ))}
       </div>
-      {layer.style !== 'cover' ? (
+      {layer.style === 'split' ? (
+        <div className="ed__textrow">
+          <Choice on={(layer.y ?? 0.75) < 0.5} onClick={() => set({ y: 0.25 })}>Top half</Choice>
+          <Choice on={(layer.y ?? 0.75) >= 0.5} onClick={() => set({ y: 0.75 })}>Bottom half</Choice>
+          <p className="ed__panel-hint">The video shows in the other half; move it there with Frame, Canvas (drag the picture).</p>
+        </div>
+      ) : layer.style !== 'cover' ? (
         <div className="ed__textrow">
           <label className="ed__panel-hint ed__vol ed__nogrow">
             Size

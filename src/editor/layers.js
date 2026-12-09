@@ -20,7 +20,8 @@ export const isLayer = (x) => Boolean(x && x.kind === 'layer')
 export const LAYER_STYLES = {
   cover: { label: 'Cover', x: 0.5, y: 0.5, w: 1, round: 0 },
   pip: { label: 'Picture in picture', x: 0.76, y: 0.78, w: 0.38, round: 0.12 },
-  logo: { label: 'Logo', x: 0.14, y: 0.92, w: 0.2, round: 0 }
+  logo: { label: 'Logo', x: 0.14, y: 0.92, w: 0.2, round: 0 },
+  split: { label: 'Split screen', x: 0.5, y: 0.75, w: 1, round: 0 }
 }
 
 /** A new overlay of `media` ({ id, name, image, aspect }) from `start` to `end`. */
@@ -52,6 +53,8 @@ export function newLayer (media, style, start, end) {
  */
 export function layerBox (l, W, H) {
   if (l.style === 'cover') return { x: 0, y: 0, w: W, h: H, cover: true }
+  // Split screen: the top or the bottom half, filled edge to edge.
+  if (l.style === 'split') return { x: 0, y: (l.y ?? 0.75) < 0.5 ? 0 : H / 2, w: W, h: H / 2, cover: true }
   const w = Math.max(8, (l.w || 0.3) * W)
   const h = w / (l.aspect || 16 / 9)
   return { x: (l.x ?? 0.5) * W - w / 2, y: (l.y ?? 0.5) * H - h / 2, w, h, cover: false }

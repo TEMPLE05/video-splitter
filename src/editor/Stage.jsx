@@ -47,7 +47,7 @@ function effect (type, m, side) {
  *
  * In crop mode the whole uncropped frame shows, with the crop box over it.
  */
-export default function Stage ({ info, clips, mainId, look, cropping, cropRatio, onCrop, pb, onClick, loading, texts, selectedTextId, onSelectText, onMoveText, blurTool, onDrawBlur, onMoveBlur, onVignette, onPlace, onMoveLayer, previewMuted }) {
+export default function Stage ({ info, clips, mainId, look, cropping, cropRatio, onCrop, pb, onClick, loading, texts, selectedTextId, onSelectText, onMoveText, blurTool, onDrawBlur, onMoveBlur, onVignette, onPlace, onMoveLayer, previewMuted, zoom = 1 }) {
   const boxRef = useRef(null)
   const bgRef = useRef(null)
   const dragRef = useRef(null)
@@ -207,7 +207,7 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
           const place = placeFor(pb.srcs[k])
           return (
             <div key={k} className="ed__layer" style={{ ...boxStyle(place.rect), ...layerLook('v' + k) }}>
-              <video ref={ref} className="ed__video" style={fit ? { width: place.inner.width * fit.s, height: place.inner.height * fit.s, left: place.inner.left * fit.s, top: place.inner.top * fit.s } : place.inner} preload="auto" playsInline muted />
+              <video ref={ref} className="ed__video" style={{ ...(fit ? { width: place.inner.width * fit.s, height: place.inner.height * fit.s, left: place.inner.left * fit.s, top: place.inner.top * fit.s } : place.inner), ...(zoom > 1 && pb.layer === 'v' + k ? { transform: `scale(${zoom})` } : {}) }} preload="auto" playsInline muted />
             </div>
           )
         })}

@@ -1772,9 +1772,11 @@ async function render ({ main, pieces, target, withOriginal, sounds, crop, canva
         ? `crop=${even(crop.w * meta.width)}:${even(crop.h * meta.height)}:${Math.round(crop.x * meta.width)}:${Math.round(crop.y * meta.height)},`
         : ''
       const fills = !own ? Math.abs(p.meta.width / p.meta.height - W / H) > 0.01 : padded
+      // Punch in: the middle of the picture, zoomed.
+      const zoomText = p.zoom > 1.001 ? `crop=iw/${p.zoom.toFixed(4)}:ih/${p.zoom.toFixed(4)},` : ''
       const speedText = pictureSpeed(p, before)
-      if (!fills && !place) graph.push(`[${i}:v:0]${speedText}${cropText}scale=${W}:${H},setsar=1[s${i}]`)
-      else graph.push(fitInto(`[${i}:v:0]${speedText}${cropText}`, `[s${i}]`, W, H, background, i, pictureFor(len), place))
+      if (!fills && !place) graph.push(`[${i}:v:0]${speedText}${cropText}${zoomText}scale=${W}:${H},setsar=1[s${i}]`)
+      else graph.push(fitInto(`[${i}:v:0]${speedText}${cropText}${zoomText}`, `[s${i}]`, W, H, background, i, pictureFor(len), place))
     }
     graph.push(`[s${i}]${p.kind === 'image' ? '' : smoothFrames(p, fps)}fps=${fps},format=yuv420p,trim=duration=${len},setpts=PTS-STARTPTS,settb=AVTB[v${i}]`)
     if (withOriginal) {
@@ -1938,6 +1940,10 @@ async function render ({ main, pieces, target, withOriginal, sounds, crop, canva
     let y = 0
     if (l.style === 'cover') {
       f = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,format=yuva420p`
+    } else if (l.style === 'split') {
+      const hh = even(H / 2)
+      f = `scale=${W}:${hh}:force_original_aspect_ratio=increase,crop=${W}:${hh},setsar=1,format=yuva420p`
+      y = l.y < 0.5 ? 0 : H - hh
     } else {
       const bw = Math.max(4, even(W * l.w))
       const bh = Math.max(4, even(bw / l.aspect))
@@ -2091,7 +2097,7 @@ async function doExport (body, job) {
     const end = Math.min(pm.duration || Number(seg.end), Number(seg.end))
     if (!(end > start)) throw httpError(400, 'A segment ends before it starts')
     if (end - start < 0.05) throw httpError(400, 'A segment is too short to export')
-    clean.push({ kind: 'video', file: pfile, meta: pm, start, end, transition, speed: cleanSpeed(seg), blend: Math.min(Math.max(Number(seg.blend) || 0, 0), 1) })
+    clean.push({ kind: 'video', file: pfile, meta: pm, start, end, transition, speed: cleanSpeed(seg), blend: Math.min(Math.max(Number(seg.blend) || 0, 0), 1), zoom: Math.min(Math.max(Number(seg.zoom) || 1, 1), 1.5) })
   }
 
   // Sounds laid over the edit. An older edit sends one song as `music`,
@@ -2147,7 +2153,7 @@ async function doExport (body, job) {
     layers.push({
       file: lfile,
       image: Boolean(l.image),
-      style: ['cover', 'pip', 'logo'].includes(l.style) ? l.style : 'cover',
+      style: ['cover', 'pip', 'logo', 'split'].includes(l.style) ? l.style : 'cover',
       start,
       end,
       from: Math.max(0, Number(l.from) || 0),

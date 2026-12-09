@@ -1,5 +1,5 @@
 import {
-  intoAt, newId, slicePiece, sourceAt, speedFields
+  intoAt, locate, newId, slicePiece, sourceAt, speedFields
 } from './editor/model.js'
 import { follow, pinCaption } from './editor/follow.js'
 import { useEffect, useRef, useState } from 'react'
@@ -11,7 +11,8 @@ import { loadFonts } from './editor/fonts.js'
 
 /** The look of one caption, to copy onto others or save in a look. */
 const captionStyleOf = (c) => ({ x: c.x, y: c.y, size: c.size, font: c.font, style: c.style, color: c.color, ...animsOf(c), hl: c.hl })
-import { BlurPanel, Choice, LayerPanel, LookPanel, PartsSplit, SoundPanel, SpeedPanel, TextPanel, Tool, TransitionPanel, TypedSplit } from './editor/panels.jsx'
+import { BlurPanel, Choice, LayerPanel, LookPanel, PartsSplit, QuietPanel, SoundPanel, SpeedPanel, TextPanel, Tool, TransitionPanel, TypedSplit, ZoomPanel } from './editor/panels.jsx'
+import { cutQuiet } from './editor/quiet.js'
 import { cleanGrade } from './editor/grade.js'
 import { isLayer, newLayer } from './editor/layers.js'
 import { addStrokes, fitStrokes, isBlur, markSpot, newBlur, placeAt, removeSpot, spotAt } from './editor/blur.js'
@@ -55,7 +56,7 @@ const TOOL_GROUPS = [
   { id: 'look', label: 'Look', hint: 'The picture\'s look, blurs', icon: <Tone size={20} /> },
   { id: 'frame', label: 'Frame', hint: 'Crop, canvas shape and size', icon: <Aspect size={20} /> }
 ]
-const PANEL_GROUP = { at: 'edit', parts: 'edit', speed: 'edit', transition: 'edit', sound: 'audio', text: 'text', look: 'look', blur: 'look', crop: 'frame', canvas: 'frame' }
+const PANEL_GROUP = { at: 'edit', parts: 'edit', speed: 'edit', transition: 'edit', zoom: 'edit', quiet: 'edit', sound: 'audio', text: 'text', look: 'look', blur: 'look', crop: 'frame', canvas: 'frame' }
 const SHAPES = ['9:16', '1:1', '4:5', '16:9']
 
 /** A fingerprint of the cuts, to tell when captions were made for other cuts. */
@@ -602,6 +603,20 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
 
   function setLook (patch) {
     commitEdit({ look: { ...look, ...patch } })
+  }
+
+  /* ------------------------------------------------------ quiet parts */
+
+  const [quietGap, setQuietGap] = useState(0.6)
+  const waveFor = (p) => (isImage(p) ? null : sources[p.src || video.id] || null)
+  const quietFound = panel === 'quiet' ? (pieces.every((p) => isImage(p) || waveFor(p)?.peaks !== undefined) ? cutQuiet(pieces, waveFor, quietGap) : null) : null
+  function cutQuietParts () {
+    const r = cutQuiet(pieces, waveFor, quietGap)
+    if (!r.count) return
+    pb.pause()
+    commit(r.pieces)
+    setSelectedId(null)
+    flash(`Cut ${r.count} ${r.count === 1 ? 'pause' : 'pauses'} (${r.seconds.toFixed(1)} s). Ctrl+Z puts them back.`)
   }
 
   /* ----------------------------------------------------------- overlays */
@@ -1269,6 +1284,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
             onVignette={panel === 'look' ? (spot, done) => setGrade({ ...(look.grade || {}), ...spot }, 'look:spot') : undefined}
           onPlace={panel === 'canvas' ? (place) => setPlace(place, 'place:xy') : undefined}
           onMoveLayer={moveLayer}
+          zoom={(() => { const at = locate(pieces, pb.t); const p = at && pieces[at.index]; return p && !isImage(p) ? p.zoom || 1 : 1 })()}
           previewMuted={previewMuted}
           info={info}
           look={look}
@@ -1445,6 +1461,24 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
               onClose={() => { setPanel(null); setSelectedJoin(null) }}
             />
           ) : null}
+          {panel === 'zoom' ? (
+            <ZoomPanel
+              piece={selected || (pieces.length === 1 ? pieces[0] : null)}
+              count={pieces.filter((p) => !isImage(p)).length}
+              onZoom={(z) => { const target = selected || pieces[0]; commitEdit({ pieces: pieces.map((p) => (p.id === target.id ? { ...p, zoom: z === 1 ? undefined : z } : p)) }) }}
+              onAlternate={() => { let k = 0; commitEdit({ pieces: pieces.map((p) => (isImage(p) ? p : { ...p, zoom: (k++ % 2) ? 1.15 : undefined })) }); flash('Every other piece is now zoomed in a little') }}
+              onClose={() => setPanel(null)}
+            />
+          ) : null}
+          {panel === 'quiet' ? (
+            <QuietPanel
+              found={quietFound}
+              gap={quietGap}
+              onGap={setQuietGap}
+              onCut={cutQuietParts}
+              onClose={() => setPanel(null)}
+            />
+          ) : null}
           {panel === 'speed' ? (
             <SpeedPanel
               piece={speedPiece}
@@ -1506,6 +1540,8 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
                 />
                 <Tool icon={<Film />} label="Add clip" onClick={() => { pb.pause(); setSheet('clip-pick') }} disabled={!hist} />
                 <Tool icon={<Photo />} label="Add picture" onClick={() => { pb.pause(); setSheet('image-pick') }} disabled={!hist} />
+                <Tool icon={<Plus />} label="Punch in" onClick={() => { pb.pause(); togglePanel('zoom') }} on={panel === 'zoom' || pieces.some((p) => p.zoom)} disabled={!hist} title="Zoom in a little on a piece, so a jump cut looks meant" />
+                <Tool icon={<Minus />} label="Cut pauses" onClick={() => { pb.pause(); togglePanel('quiet') }} on={panel === 'quiet'} disabled={!hist || !clipsHaveSound} title="Cut out the pauses when someone is talking" />
                 </div>
               ) : null}
               {group === 'audio' ? (
@@ -1547,6 +1583,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
               <Tool icon={<Film />} label="Cover with a clip" onClick={() => { pb.pause(); setLayerPick({ style: 'cover' }); setSheet('layer-clip') }} disabled={!hist} title="Lays a clip over the whole picture for a moment; the sound underneath carries on" />
               <Tool icon={<Film />} label="Picture in picture" onClick={() => { pb.pause(); setLayerPick({ style: 'pip' }); setSheet('layer-clip') }} disabled={!hist} title="A smaller clip in a corner, with rounded corners" />
               <Tool icon={<Photo />} label="Logo" onClick={() => { pb.pause(); setLayerPick({ style: 'logo' }); setSheet('layer-image') }} disabled={!hist} title="A picture in a corner for the whole video" />
+              <Tool icon={<Grid />} label="Split screen" onClick={() => { pb.pause(); setLayerPick({ style: 'split' }); setSheet('layer-clip') }} disabled={!hist} title="Another clip in the top or bottom half of the frame" />
             </div>
           ) : null}
           {group === 'look' ? (
