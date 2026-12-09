@@ -383,10 +383,28 @@ Documents and Other, and **Put them back** undoes it. Nothing is deleted, and
 
 ## Editing
 
-The editor has the tools in groups down the left (**Edit**, **Audio**,
-**Text**, **Overlay**, **Look**, **Frame**), the picture in the middle, and the
-chosen group's tools, or the open tool's controls, in a panel on the right. The
-timeline runs across the bottom. The playhead stays in the middle and the clip
+The editor page, from left to right:
+
+- **The rail and the tool library.** Pick a group (**Edit**, **Audio**,
+  **Text**, **Overlay**, **Look**, **Frame**) and its tools show as cards, each
+  with a line saying what it does. Under them are the bucket's other clips:
+  click one to add it.
+- **The picture.** **Safe area** shows where phone apps cover it with their
+  buttons and captions. Under it: a frame-accurate clock (hours:minutes:
+  seconds:frames), play, mute and full screen.
+- **The inspector.** Settings for the video, as rows of name, slider, value
+  and a reset button: **Video** (size, position, punch in, the look, the fill),
+  **Speed**, and **Audio**. Clicking Speed, Punch in or Look in the library
+  jumps here and lights the setting. When a tool is open its controls take this
+  place, with a back arrow and a close button at the top.
+
+The top bar has the shape of the video (Original, 9:16, 1:1, 4:5, 16:9), whether
+the edit is saved, and Undo, Redo and Export. The timeline runs across the
+bottom with a track for each kind of thing: **Video** (its speaker switches the
+clips' own sound), **Sound** and **Text** (the + adds one; the eye hides texts,
+captions and overlays in the preview only). Pieces show what has been done to
+them: speed, punch-in, a raised voice, a blended cut. Dropping a picture or a
+sound file onto the page adds it to the edit. The playhead stays in the middle and the clip
 slides underneath it, shown as a strip of its own frames with its sound drawn
 as a waveform below.
 
