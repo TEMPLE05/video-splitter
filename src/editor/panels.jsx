@@ -8,12 +8,30 @@ import { loadFont } from './fonts.js'
 import { uploadFont } from '../api.js'
 import { BLUR_SHAPES } from './blur.js'
 
-export function Tool ({ icon, label, hint, on, title, ...rest }) {
+export function Tool ({ icon, label, hint, desc, on, title, ...rest }) {
   return (
     <button className={'tool' + (on ? ' is-on' : '')} title={title || (hint ? `${label} (${hint})` : label)} {...rest}>
       <span className="tool__icon">{icon}</span>
       <span className="tool__label">{label}</span>
+      {desc ? <span className="tool__desc">{desc}</span> : null}
     </button>
+  )
+}
+
+/**
+ * One setting in the inspector, the way After Effects lists them: its name,
+ * a slider, the value, and a button putting it back.
+ */
+export function PropRow ({ label, min, max, step = 1, value, shown, onChange, onReset, disabled, hot, title }) {
+  return (
+    <div className={'prop' + (hot ? ' is-hot' : '') + (disabled ? ' is-off' : '')} title={title}>
+      <span className="prop__label">{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} disabled={disabled} aria-label={label} />
+      <span className="prop__value">{shown ?? value}</span>
+      <button className="prop__reset" onClick={onReset} disabled={disabled} title={'Put ' + label.toLowerCase() + ' back'} aria-label={'Reset ' + label}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7a6 6 0 11-6 6H4a8 8 0 108-8z" /></svg>
+      </button>
+    </div>
   )
 }
 
@@ -114,7 +132,7 @@ export function SoundPanel ({ sound, total, clipSound, canClipSound, onClipSound
   return (
     <div className="ed__panel ed__panel--text">
       <div className="ed__textrow">
-        <span className="ed__panel-label ed__song" title={sound.name}>♪ {sound.name}</span>
+        <span className="ed__panel-label ed__song" title={sound.name}>{sound.name}</span>
         <label className="ed__panel-hint ed__vol ed__nogrow">
           Volume
           <input
@@ -828,9 +846,9 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
             <text className="curve__label" x={x0 - 8} y={yOf(v, h) + 4}>{v}×</text>
           </g>
         ))}
-        <text className="curve__word" x={x1 - 4} y={GRAPH_PAD + 12} textAnchor="end">Faster ↑</text>
+        <text className="curve__word" x={x1 - 4} y={GRAPH_PAD + 12} textAnchor="end">Faster</text>
         <text className="curve__word" x={x0 + 40} y={yOf(1, h) - 5}>Normal</text>
-        <text className="curve__word" x={x1 - 4} y={h - GRAPH_PAD - 4} textAnchor="end">Slower ↓</text>
+        <text className="curve__word" x={x1 - 4} y={h - GRAPH_PAD - 4} textAnchor="end">Slower</text>
         <text className="curve__word" x={x0 + 4} y={h - 3}>start</text>
         {w > 520 ? <text className="curve__word" x={(x0 + x1) / 2} y={h - 3} textAnchor="middle">drag a dot up to speed up, down to slow down</text> : null}
         <polyline className="curve__line" points={pts.join(' ')} />

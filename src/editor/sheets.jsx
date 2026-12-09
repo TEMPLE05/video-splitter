@@ -271,7 +271,7 @@ export function ExportSheet ({ video, bucket, pieces, total, hasAudio, soundOff,
   const extras = [
     look.crop ? 'cropped' : null,
     look.canvas !== 'original' ? `${look.canvas} with a ${look.background === 'black' ? 'black' : 'blurred'} fill` : null,
-    sounds.length === 1 ? `♪ ${sounds[0].name}` : sounds.length > 1 ? `${sounds.length} sounds` : null,
+    sounds.length === 1 ? `the sound ${sounds[0].name}` : sounds.length > 1 ? `${sounds.length} sounds` : null,
     captions.length ? 'captions' : null,
     plural((texts || []).filter((x) => !x.caption && !isBlur(x) && x.kind !== 'layer').length, 'text'),
     plural((texts || []).filter((x) => x.kind === 'layer').length, 'overlay'),

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { curveOf, formatClock, isImage, lengthOf, offsets as offsetsOf, rateAt, sourceAt, speedsOf, total as totalOf } from './model.js'
+import { Eye, EyeOff, Plus, VolumeOff, VolumeOn } from '../icons.jsx'
 
 /**
  * The CapCut timeline: the playhead stays in the middle and the edit slides
@@ -67,7 +68,7 @@ export function lanesOf (items, startOf, endOf) {
 }
 const textRows = (texts) => lanesOf(texts, (t) => t.start, (t) => t.end)
 const soundRows = (sounds) => lanesOf(sounds, (x) => x.at, (x) => x.at + x.len)
-const GUTTER = 66
+const GUTTER = 112 // the track headers, drawn over by the DOM (see the end)
 
 /** Sound rows decide where the text rows start. */
 function setLanes (sounds) {
@@ -183,7 +184,7 @@ export default function Timeline (props) {
     setLanes(live.current.sounds)
     const { p, rects, sbars, bars } = layout()
     if (y < CLIP_TOP - 2) return { zone: 'ruler' }
-    if (x <= GUTTER && y >= MUSIC_TOP - 3) return { zone: y >= TEXT_TOP - 2 ? 'addtext' : 'addmusic' }
+    if (x <= GUTTER && y >= CLIP_TOP - 4) return { zone: 'gutter' }
     if (y >= TEXT_TOP - 2) {
       // Selected first, so its edges win over a neighbour's.
       const order = [...bars].sort((a, b) => (b.t.id === p.selectedTextId) - (a.t.id === p.selectedTextId))
@@ -340,7 +341,10 @@ export default function Timeline (props) {
 
       const selected = piece.id === p.selectedId
       if (w > 58) {
-        const label = lengthOf(piece).toFixed(1) + 's' + speedLabel(piece)
+        const label = lengthOf(piece).toFixed(1) + 's' + speedLabel(piece) +
+          (piece.zoom > 1 ? ' · ' + Math.round(piece.zoom * 100) + '%' : '') +
+          (piece.tone ? ' · voice ' + (piece.tone > 0 ? '+' : '') + piece.tone : '') +
+          (piece.blend ? ' · blend' : '')
         const lx = a + (selected ? HANDLE + 5 : 5)
         ctx.font = FONT
         const tw = ctx.measureText(label).width + 10
@@ -451,14 +455,14 @@ export default function Timeline (props) {
       ctx.font = FONT
       ctx.textAlign = 'left'
       ctx.fillStyle = '#eafff2'
-      ctx.fillText('♪ ' + snd.name, Math.max(a, 0) + 6, b.y + MUSIC_H / 2 + 0.5)
+      ctx.fillText(snd.name, Math.max(a, 0) + 6, b.y + MUSIC_H / 2 + 0.5)
       ctx.restore()
     }
     if (!sbars.length) {
       ctx.font = FONT
       ctx.textAlign = 'left'
       ctx.fillStyle = 'rgba(232, 234, 237, 0.34)'
-      ctx.fillText('♪  Add sound', cx + 10, MUSIC_TOP + MUSIC_H / 2 + 0.5)
+      ctx.fillText('Add sound', cx + 10, MUSIC_TOP + MUSIC_H / 2 + 0.5)
     }
 
     // The text lane: amber for text, violet for captions.
@@ -474,7 +478,9 @@ export default function Timeline (props) {
       const blur = b.t.kind === 'blur'
       ctx.fillStyle = blur
         ? (sel ? 'rgba(120, 200, 230, 0.6)' : 'rgba(120, 200, 230, 0.3)')
-        : b.t.caption
+        : b.t.kind === 'layer'
+          ? (sel ? 'rgba(160, 128, 230, 0.75)' : 'rgba(160, 128, 230, 0.45)')
+          : b.t.caption
           ? (sel ? 'rgba(186, 150, 255, 0.6)' : 'rgba(186, 150, 255, 0.3)')
           : (sel ? 'rgba(255, 193, 77, 0.62)' : 'rgba(255, 193, 77, 0.3)')
       ctx.fill()
@@ -487,7 +493,7 @@ export default function Timeline (props) {
       ctx.font = FONT
       ctx.textAlign = 'left'
       ctx.fillStyle = '#fff'
-      ctx.fillText(blur ? '◍  Blur' : b.t.kind === 'layer' ? '▣  ' + (b.t.style === 'logo' ? 'Logo' : b.t.style === 'pip' ? 'Picture in picture' : 'Cover') + ': ' + (b.t.name || '') : (b.t.caption ? '' : 'T  ') + String(b.t.text || '').replace(/\s+/g, ' '), Math.max(a, 0) + 6, b.y + TEXT_H / 2 + 0.5)
+      ctx.fillText(blur ? 'Blur' : b.t.kind === 'layer' ? ({ logo: 'Logo', pip: 'Picture in picture', split: 'Split screen' }[b.t.style] || 'Cover') + ' · ' + (b.t.name || '') : String(b.t.text || '').replace(/\s+/g, ' '), Math.max(a, 0) + 6, b.y + TEXT_H / 2 + 0.5)
       // A moving blur's marked spots, as small diamonds along its bar.
       if (blur && b.t.moving && b.t.spots) {
         ctx.fillStyle = '#fff'
@@ -503,29 +509,17 @@ export default function Timeline (props) {
       ctx.font = FONT
       ctx.textAlign = 'left'
       ctx.fillStyle = 'rgba(232, 234, 237, 0.34)'
-      ctx.fillText('T  Add text', cx + 10, TEXT_TOP + TEXT_H / 2 + 0.5)
+      ctx.fillText('Add text', cx + 10, TEXT_TOP + TEXT_H / 2 + 0.5)
     }
 
-    // Lane heads at the left edge: a + to add a sound, and one to add text.
-    const head = (top, rows, rowH, label, rgb) => {
-      ctx.fillStyle = '#050506'
-      ctx.fillRect(0, top - 3, GUTTER, rows * rowH + 3)
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)'
-      ctx.beginPath(); ctx.moveTo(GUTTER + 0.5, top - 3); ctx.lineTo(GUTTER + 0.5, top + rows * rowH); ctx.stroke()
-      // A filled pill in the lane's own colour, so it reads as a button.
-      const h = Math.min(rowH - 3, 20)
-      ctx.beginPath()
-      ctx.roundRect(5, top, GUTTER - 11, h, h / 2)
-      ctx.fillStyle = `rgba(${rgb}, 0.9)`
-      ctx.fill()
-      ctx.fillStyle = '#101114'
-      ctx.font = `600 ${h < 18 ? 10 : 11}px Roboto, 'Segoe UI', sans-serif`
-      ctx.textAlign = 'center'
-      ctx.fillText('+ ' + label, 5 + (GUTTER - 11) / 2, top + h / 2 + 0.5)
-      ctx.font = FONT
-    }
-    head(MUSIC_TOP, SOUND_ROWS, MUSIC_ROW, 'Sound', '94, 200, 140')
-    head(TEXT_TOP, textRows(p.texts).count, TEXT_ROW, 'Text', '255, 193, 77')
+    // The track headers' column at the left edge (their names and buttons
+    // are laid over it as buttons; see the end of this file).
+    const full = TEXT_TOP + textRows(p.texts).count * TEXT_ROW + 8
+    ctx.fillStyle = '#0a0a0c'
+    ctx.fillRect(0, CLIP_TOP - 4, GUTTER, full - CLIP_TOP + 4)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)'
+    ctx.beginPath(); ctx.moveTo(GUTTER + 0.5, 0); ctx.lineTo(GUTTER + 0.5, full); ctx.stroke()
+    for (const y of [MUSIC_TOP - 4, TEXT_TOP - 3]) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(GUTTER, y + 0.5); ctx.stroke() }
 
     // The playhead, fixed in the middle.
     ctx.fillStyle = '#fff'
@@ -694,8 +688,34 @@ export default function Timeline (props) {
     }
   }
 
+  setDims(Boolean(props.compact))
+  setLanes(props.sounds)
+  const textCount = textRows(props.texts).count
   return (
     <div className={'timeline' + (props.compact ? ' is-compact' : '')} ref={boxRef}>
+      <div className="tlheads" style={{ width: GUTTER }}>
+        <div className="tlhead" style={{ top: CLIP_TOP, height: CLIP_H }}>
+          <span className="tlhead__name">Video</span>
+          {props.onToggleClipSound ? (
+            <button className="tlhead__btn" onClick={props.onToggleClipSound} title={props.soundOff ? 'The clips\' sound is off: turn it on' : 'Turn the clips\' own sound off'} aria-label="Clip sound">
+              {props.soundOff ? <VolumeOff size={15} /> : <VolumeOn size={15} />}
+            </button>
+          ) : null}
+        </div>
+        <div className="tlhead" style={{ top: MUSIC_TOP - 3, height: SOUND_ROWS * MUSIC_ROW }}>
+          <span className="tlhead__name">Sound</span>
+          <button className="tlhead__btn" onClick={props.onAddMusic} title="Add a sound" aria-label="Add a sound"><Plus size={15} /></button>
+        </div>
+        <div className="tlhead" style={{ top: TEXT_TOP - 2, height: textCount * TEXT_ROW }}>
+          <span className="tlhead__name">Text</span>
+          {props.onToggleTexts ? (
+            <button className="tlhead__btn" onClick={props.onToggleTexts} title={props.textsHidden ? 'Show texts, captions and overlays in the preview' : 'Hide texts, captions and overlays in the preview (not the export)'} aria-label="Show or hide texts">
+              {props.textsHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          ) : null}
+          <button className="tlhead__btn" onClick={props.onAddText} title="Add text" aria-label="Add text"><Plus size={15} /></button>
+        </div>
+      </div>
       <canvas
         ref={canvasRef}
         className="timeline__canvas"
