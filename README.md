@@ -383,10 +383,12 @@ Documents and Other, and **Put them back** undoes it. Nothing is deleted, and
 
 ## Editing
 
-The editor is laid out like CapCut on a phone: the picture on top, the timeline
-under it, the tools along the bottom. The playhead stays in the middle and the
-clip slides underneath it, shown as a strip of its own frames with its sound
-drawn as a waveform below.
+The editor has the tools in groups down the left (**Edit**, **Audio**,
+**Text**, **Overlay**, **Look**, **Frame**), the picture in the middle, and the
+chosen group's tools, or the open tool's controls, in a panel on the right. The
+timeline runs across the bottom. The playhead stays in the middle and the clip
+slides underneath it, shown as a strip of its own frames with its sound drawn
+as a waveform below.
 
 The edit is a row of **pieces**. A clip starts as one piece covering the whole
 thing. What you see playing is exactly what the export will be: deleted pieces
@@ -426,6 +428,40 @@ switches the export to **separate parts**, one file per piece. A ten minute
 video into five parts gives five two-minute files. If you had already made
 cuts, it starts again from the whole clip; undo brings your cuts back. You can
 switch between one video and separate parts in the export window at any time.
+
+### Hiding a jump cut
+
+When a chunk is cut out of someone talking, the picture jumps and the sound
+chops. Four tools hide it:
+
+- **Sound across the cut.** Click the small square on a cut: **Blend** 0.15,
+  0.3 or 0.5 s lets the voice before the cut carry on for a moment, fading out,
+  while the one after fades in. Every plain cut also gets a tiny fade on its
+  own, so the sound never clicks. You hear the blend in the export.
+- **Cover this cut with a clip…**, in the same panel, lays another clip (some
+  B-roll) over the picture for a moment either side of the cut, while the
+  voice carries on underneath. Nobody sees the jump.
+- **Punch in** (Edit) zooms a piece in a little, 110 to 130%, or every other
+  piece at once, which makes a jump between two takes look meant.
+- **Cut pauses** (Edit) finds the pauses longer than 0.4, 0.6, 1 or 1.5 s and
+  cuts them out, keeping a little either side so no word is clipped. Captions
+  move with the cuts, and one undo puts it all back.
+
+### Overlays
+
+**Overlay** lays a clip or a picture over the video for a stretch. It shows as
+a bar marked ▣ in the lanes under the timeline: drag it, or drag its ends, like
+a text. Click it for its panel.
+
+- **Cover with a clip**: fills the whole picture, the sound underneath carrying
+  on (B-roll).
+- **Picture in picture**: a smaller box with rounded corners. Drag it on the
+  picture to move it; **Size** and **Corners** sliders shape it.
+- **Logo**: a picture in a corner for the whole video.
+- **Split screen**: another clip in the top or bottom half of the frame.
+
+An overlay clip is silent unless you turn up **Its sound**. Overlays sit over
+the picture and under blurs and captions, in the preview and the export.
 
 ### Transitions, fades and more clips
 
@@ -518,7 +554,10 @@ one and the × removes it.
 - **Canvas** sets the shape of the finished video. When the video does not
   fill it, the space around it is filled with a blurred copy of the picture,
   the way TikTok and Shorts do it, with black, or with a **picture** of your
-  own, cropped to fill the frame.
+  own, cropped to fill the frame. **Size** makes the video bigger or smaller in
+  the frame, **Fill the frame** takes it edge to edge (handy after cropping off
+  black bars), **Fit** puts it back, and while Canvas is open you drag the
+  picture to move the video.
 - **Add picture** puts a still image after the selected piece, or at the end,
   for as many seconds as you choose. It is a piece like any other: drag its
   handles to change how long it shows, or delete it. Pictures from your
@@ -815,6 +854,9 @@ src/Editor.jsx        The editor screen and its tools
 src/editor/model.js   The edit as a list of pieces, and the operations on it
 src/editor/curve.js   Speed curves: the maths the preview and the export share
 src/editor/grade.js   The Look tool: tone and vignette, for the preview and the export
+src/editor/layers.js  Overlays: B-roll, picture in picture, logos, split screen
+src/editor/LayerStack.jsx  Overlays on the picture in the preview
+src/editor/quiet.js   Finding and cutting the pauses
 src/editor/follow.js  Captions that follow the video when speeds and cuts change
 src/editor/Timeline.jsx    Canvas timeline: frames, waveform, trimming, moving, cuts
 src/editor/usePlayback.js  Plays the edit: two players, clips, pictures, transitions, song
