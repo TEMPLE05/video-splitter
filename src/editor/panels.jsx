@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SPEED_MAX, SPEED_MIN, TRANSITIONS, curveOf, formatClock, isImage, lengthOf, parseClock, speedsOf } from './model.js'
 import { CURVES, speedAt, tidyKnots } from './curve.js'
 import { GRADES, PLAIN_GRADE } from './grade.js'
+import { LAYER_STYLES } from './layers.js'
 import { CAPTION_PRESETS, COLORS, CUSTOM_FONTS, FONTS, IN_ANIMS, LOOP_ANIMS, OUT_ANIMS, SIZE_MAX, SIZE_MIN, STYLES, animsOf } from './text.js'
 import { loadFont } from './fonts.js'
 import { uploadFont } from '../api.js'
@@ -340,7 +341,7 @@ const FADE_STEPS = [0, 0.5, 1, 2]
  * Transitions between pieces, and fading the whole video in and out. A cut is
  * chosen by clicking its small square on the timeline.
  */
-export function TransitionPanel ({ join, piece, count, look, playable, onSet, onAll, onFades, onBlend, onClose }) {
+export function TransitionPanel ({ join, piece, count, look, playable, onSet, onAll, onFades, onBlend, onCover, onClose }) {
   const t = piece?.transition || null
   const d = t ? t.d : 0.6
   return (
@@ -383,6 +384,7 @@ export function TransitionPanel ({ join, piece, count, look, playable, onSet, on
             </Choice>
           ))}
           <p className="ed__panel-hint">Overlapping the sound hides the jump at a cut; lay a clip over the cut too and nobody sees it either. You hear the blend in the export.</p>
+          {onCover ? <button className="ed__ghost" onClick={onCover} title="Lays a clip over the picture for a moment either side of this cut, while the sound carries on underneath">Cover this cut with a clip…</button> : null}
         </div>
       ) : null}
       {join && t && !playable ? (
@@ -850,6 +852,64 @@ export function LookPanel ({ grade, onChange, onClose }) {
         <span className="ed__panel-hint ed__grow">
           {g.vignette ? 'Drag the ring on the picture to move where the light is, onto the player.' : 'Texts and captions are never darkened.'} The export looks the same.
         </span>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * An overlay: how it sits (cover the frame, picture in picture, logo), its
+ * size and corners, its sound, and how long it shows.
+ */
+export function LayerPanel ({ layer, total, onChange, onDelete, onClose }) {
+  const set = (patch, key) => onChange(patch, key)
+  const styleOf = (style) => {
+    const s = LAYER_STYLES[style]
+    return { style, x: s.x, y: s.y, w: s.w, round: s.round }
+  }
+  return (
+    <div className="ed__panel ed__panel--text">
+      <div className="ed__textrow">
+        <span className="ed__panel-label ed__nogrow">Overlay</span>
+        <span className="ed__panel-hint ed__grow" title={layer.name}>{layer.image ? 'Picture' : 'Clip'}: {layer.name}</span>
+      </div>
+      <div className="ed__textrow">
+        {Object.entries(LAYER_STYLES).map(([k, s]) => (
+          <Choice key={k} on={layer.style === k} onClick={() => set(styleOf(k))}>{s.label}</Choice>
+        ))}
+      </div>
+      {layer.style !== 'cover' ? (
+        <div className="ed__textrow">
+          <label className="ed__panel-hint ed__vol ed__nogrow">
+            Size
+            <input type="range" min="8" max="100" step="1" value={Math.round((layer.w || 0.3) * 100)} onChange={(e) => set({ w: Number(e.target.value) / 100 }, 'layer:w')} aria-label="Overlay size" />
+          </label>
+          <label className="ed__panel-hint ed__vol ed__nogrow">
+            Corners
+            <input type="range" min="0" max="50" step="1" value={Math.round((layer.round || 0) * 100)} onChange={(e) => set({ round: Number(e.target.value) / 100 }, 'layer:round')} aria-label="Rounded corners" />
+          </label>
+          <p className="ed__panel-hint">Drag it on the picture to move it.</p>
+        </div>
+      ) : (
+        <p className="ed__panel-hint">Covers the whole picture while it shows; the sound underneath carries on, so a jump in the picture is hidden.</p>
+      )}
+      {!layer.image ? (
+        <div className="ed__textrow">
+          <label className="ed__panel-hint ed__vol ed__nogrow" title="The overlay clip's own sound; off by default so the voice underneath is heard">
+            Its sound
+            <input type="range" min="0" max="100" step="5" value={Math.round((layer.volume || 0) * 100)} onChange={(e) => set({ volume: Number(e.target.value) / 100 }, 'layer:vol')} aria-label="Overlay sound" />
+            <span className="ed__vol-n">{layer.volume ? Math.round(layer.volume * 100) + '%' : 'Off'}</span>
+          </label>
+        </div>
+      ) : null}
+      <div className="ed__textrow">
+        <span className="ed__panel-hint">Shows {formatClock(layer.start, true)} to {formatClock(layer.end, true)}; drag its bar's ends on the timeline to change.</span>
+        <button className="ed__ghost" onClick={() => set({ start: 0, end: total })}>Whole video</button>
+      </div>
+      <div className="ed__textrow">
+        <button className="ed__ghost ed__ghost--bad" onClick={onDelete}>Remove</button>
+        <span className="ed__grow" />
+        <button className="ed__go" onClick={onClose}>Done</button>
       </div>
     </div>
   )

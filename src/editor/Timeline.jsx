@@ -487,7 +487,7 @@ export default function Timeline (props) {
       ctx.font = FONT
       ctx.textAlign = 'left'
       ctx.fillStyle = '#fff'
-      ctx.fillText(blur ? '◍  Blur' : (b.t.caption ? '' : 'T  ') + b.t.text.replace(/\s+/g, ' '), Math.max(a, 0) + 6, b.y + TEXT_H / 2 + 0.5)
+      ctx.fillText(blur ? '◍  Blur' : b.t.kind === 'layer' ? '▣  ' + (b.t.style === 'logo' ? 'Logo' : b.t.style === 'pip' ? 'Picture in picture' : 'Cover') + ': ' + (b.t.name || '') : (b.t.caption ? '' : 'T  ') + String(b.t.text || '').replace(/\s+/g, ' '), Math.max(a, 0) + 6, b.y + TEXT_H / 2 + 0.5)
       // A moving blur's marked spots, as small diamonds along its bar.
       if (blur && b.t.moving && b.t.spots) {
         ctx.fillStyle = '#fff'

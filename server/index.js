@@ -1713,7 +1713,7 @@ function runTracked (args, job, outLen) {
  * the edit keeps exactly its length and everything timed to it (song, text,
  * captions) stays where it was put.
  */
-async function render ({ main, pieces, target, withOriginal, sounds, crop, canvas, background, bgFile, at, tracks, temps, overlays, overlayBlank, blurs, quality, gif, fades, grade, place, job }) {
+async function render ({ main, pieces, target, withOriginal, sounds, crop, canvas, background, bgFile, at, tracks, temps, overlays, overlayBlank, blurs, quality, gif, fades, grade, place, layers, job }) {
   const meta = main.meta
   const Q = QUALITY[quality] || QUALITY.standard
   const { W, H, padded } = frameSize(meta, crop, canvas, Q.cap)
@@ -1838,6 +1838,18 @@ async function render ({ main, pieces, target, withOriginal, sounds, crop, canva
   let next = pieces.length + fillLengths.length
   const added = []
 
+  // An overlay clip's own sound, when it was turned up.
+  for (const l of gif ? [] : layers || []) {
+    if (l.image || !l.hasAudio || !(l.volume > 0)) continue
+    const a0 = Math.max(l.start, at)
+    const a1 = Math.min(l.end, at + total)
+    if (a1 - a0 < 0.05) continue
+    args.push('-ss', String(l.from + (a0 - l.start)), '-t', String(a1 - a0), '-i', l.file)
+    graph.push(`[${next}:a:0]${AFMT},volume=${l.volume},adelay=${Math.round((a0 - at) * 1000)}:all=1,apad,atrim=duration=${total}[snd${next}]`)
+    added.push(`[snd${next}]`)
+    next += 1
+  }
+
   // Sound blended across a plain cut: the piece before carries on past the
   // cut for a moment, fading out, under the next one fading in.
   if (withOriginal && !gif) {
@@ -1909,6 +1921,40 @@ async function render ({ main, pieces, target, withOriginal, sounds, crop, canva
   if (toned) {
     graph.push(`${videoOut}${toned}[gr]`)
     videoOut = '[gr]'
+  }
+
+  // Overlays: each clip or picture scaled to its box (or to fill the frame),
+  // its corners rounded, placed from its moment for its length.
+  for (const [j, l] of (layers || []).entries()) {
+    const a0 = Math.max(l.start, at)
+    const a1 = Math.min(l.end, at + total)
+    if (a1 - a0 < 0.04) continue
+    const t0 = a0 - at
+    const len = a1 - a0
+    if (l.image) args.push('-loop', '1', '-framerate', String(fps), '-t', String(len), '-i', l.file)
+    else args.push('-ss', String(l.from + (a0 - l.start)), '-t', String(len), '-i', l.file)
+    let f
+    let x = 0
+    let y = 0
+    if (l.style === 'cover') {
+      f = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,format=yuva420p`
+    } else {
+      const bw = Math.max(4, even(W * l.w))
+      const bh = Math.max(4, even(bw / l.aspect))
+      x = Math.round(W * l.x - bw / 2)
+      y = Math.round(H * l.y - bh / 2)
+      f = `scale=${bw}:${bh},setsar=1,format=yuva420p`
+      const R = Math.round(l.round * Math.min(bw, bh))
+      if (R > 1) {
+        const hx = bw / 2
+        const hy = bh / 2
+        f += `,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(gt(hypot(max(0,abs(X-${hx})-${hx - R}),max(0,abs(Y-${hy})-${hy - R})),${R}),0,255)'`
+      }
+    }
+    graph.push(`[${next}:v:0]fps=${fps},${f},setpts=PTS-STARTPTS+${t0.toFixed(4)}/TB[ly${j}]`)
+    graph.push(`${videoOut}[ly${j}]overlay=${x}:${y}:eof_action=pass:enable='between(t,${t0.toFixed(4)},${(t0 + len).toFixed(4)})'[lo${j}]`)
+    videoOut = `[lo${j}]`
+    next += 1
   }
 
   // Blurs, under the text: the whole picture blurred, then let through only
@@ -2087,6 +2133,33 @@ async function doExport (body, job) {
   const gif = body.format === 'gif'
   const texts = Array.isArray(body.overlays) ? body.overlays : []
   const blursIn = Array.isArray(body.blurs) ? body.blurs : []
+  // Overlays: clips or pictures laid over the picture (B-roll, picture in
+  // picture, a logo).
+  const layers = []
+  for (const l of Array.isArray(body.layers) ? body.layers.slice(0, 12) : []) {
+    const lfile = resolveInSource(decodeId(String((l && l.src) || '')))
+    if (!fs.existsSync(lfile)) throw httpError(404, 'A clip or picture laid over the video is no longer there')
+    let lm
+    try { lm = await probe(lfile) } catch { throw httpError(400, 'A clip or picture laid over the video could not be read') }
+    const start = Math.max(0, Number(l.start) || 0)
+    const end = Number(l.end)
+    if (!(end - start >= 0.04)) continue
+    layers.push({
+      file: lfile,
+      image: Boolean(l.image),
+      style: ['cover', 'pip', 'logo'].includes(l.style) ? l.style : 'cover',
+      start,
+      end,
+      from: Math.max(0, Number(l.from) || 0),
+      x: num(l.x, 0, 1, 0.5),
+      y: num(l.y, 0, 1, 0.5),
+      w: num(l.w, 0.02, 1, 0.3),
+      round: num(l.round, 0, 0.5, 0),
+      volume: num(l.volume, 0, 2, 0),
+      aspect: lm.width && lm.height ? lm.width / lm.height : num(l.aspect, 0.1, 10, 16 / 9),
+      hasAudio: Boolean(lm.hasAudio)
+    })
+  }
   if (blursIn.length > 8) throw httpError(400, 'Too many blurs; keep it to 8')
   if (blursIn.reduce((n, b) => n + (Array.isArray(b && b.frames) ? b.frames.length : 0), 0) > 20000) throw httpError(400, 'Too many moving blurs in one export')
   const captions = Array.isArray(body.captions) ? body.captions : []
@@ -2095,7 +2168,7 @@ async function doExport (body, job) {
   if (gif && !body.join) throw httpError(400, 'A GIF is always one file; choose One video')
   if (gif && totalLen > 60) throw httpError(400, 'A GIF of more than a minute would be enormous; keep it under 60 seconds')
 
-  const plain = !sounds.length && !crop && canvas === 'original' && !texts.length && !blursIn.length && !fades.in && !fades.out && !grade && !place && quality === 'standard' &&
+  const plain = !sounds.length && !crop && canvas === 'original' && !texts.length && !blursIn.length && !layers.length && !fades.in && !fades.out && !grade && !place && quality === 'standard' &&
     clean.every((p) => p.kind === 'video' && p.file === file && !p.speed)
   const fast = body.mode === 'fast' && !body.join && plain
 
@@ -2186,7 +2259,7 @@ async function doExport (body, job) {
       .filter((o) => o.b > at + 0.01 && o.a < at + len - 0.01)
       .map((o) => ({ a: Math.max(0, o.a - at), b: Math.min(len, o.b - at), file: o.file }))
 
-    const common = { main, withOriginal, sounds, crop, canvas, background, bgFile, tracks, temps, overlayBlank, quality, gif, fades, grade, place, job }
+    const common = { main, withOriginal, sounds, crop, canvas, background, bgFile, tracks, temps, overlayBlank, quality, gif, fades, grade, place, layers, job }
     if (job) job.stage = 'Exporting'
 
     // One finished video: every piece, in order, gaps closed. Always

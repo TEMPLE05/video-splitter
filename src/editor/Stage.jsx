@@ -5,6 +5,8 @@ import { drawText, layoutText } from './text.js'
 import { blurRadius, isBlur, maskRect, maskUrl, spotAt } from './blur.js'
 import { cssFilter, cssVignette } from './grade.js'
 import { placeOf } from './frame.js'
+import LayerStack from './LayerStack.jsx'
+import { isLayer } from './layers.js'
 import { videoUrl } from '../api.js'
 
 export { ASPECTS }
@@ -45,7 +47,7 @@ function effect (type, m, side) {
  *
  * In crop mode the whole uncropped frame shows, with the crop box over it.
  */
-export default function Stage ({ info, clips, mainId, look, cropping, cropRatio, onCrop, pb, onClick, loading, texts, selectedTextId, onSelectText, onMoveText, blurTool, onDrawBlur, onMoveBlur, onVignette, onPlace }) {
+export default function Stage ({ info, clips, mainId, look, cropping, cropRatio, onCrop, pb, onClick, loading, texts, selectedTextId, onSelectText, onMoveText, blurTool, onDrawBlur, onMoveBlur, onVignette, onPlace, onMoveLayer, previewMuted }) {
   const boxRef = useRef(null)
   const bgRef = useRef(null)
   const dragRef = useRef(null)
@@ -222,6 +224,7 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
         {whiteFlash > 0 ? <div className="ed__flash" style={{ opacity: whiteFlash }} /> : null}
         </div>
         {!cropping && cssVignette(look.grade) ? <div className="ed__vignette" style={{ background: cssVignette(look.grade) }} /> : null}
+        {!cropping ? <LayerStack texts={texts} t={pb.t} playing={pb.playing} width={frame.w} height={frame.h} muted={previewMuted} selectedId={selectedTextId} onMove={onMoveLayer} /> : null}
         {!cropping && onPlace ? <PlaceDrag place={placeOf(look) || { s: 1, x: 0.5, y: 0.5 }} onMove={onPlace} /> : null}
         {!cropping && onVignette && look.grade && look.grade.vignette ? (
           <VignetteSpot grade={look.grade} onMove={onVignette} />
@@ -245,9 +248,9 @@ export default function Stage ({ info, clips, mainId, look, cropping, cropRatio,
             />
           )
         }) : null}
-        {!cropping && texts && texts.some((x) => !isBlur(x)) ? (
+        {!cropping && texts && texts.some((x) => !isBlur(x) && !isLayer(x)) ? (
           <TextLayer
-            texts={texts.filter((x) => !isBlur(x))}
+            texts={texts.filter((x) => !isBlur(x) && !isLayer(x))}
             t={pb.t}
             width={frame.w}
             height={frame.h}

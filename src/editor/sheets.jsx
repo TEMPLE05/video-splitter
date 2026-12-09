@@ -151,7 +151,7 @@ export async function textPictures (texts, info, look, total, onProgress) {
   const { W, H } = frameSize(info, look)
   const jobs = []
   for (const t of texts) {
-    if (isBlur(t) || !(t.start < total) || !t.text.trim()) continue
+    if (isBlur(t) || t.kind === 'layer' || !(t.start < total) || !String(t.text || '').trim()) continue
     for (const f of textFrames(t)) if (f.start < total) jobs.push({ t, f })
   }
   const out = new Array(jobs.length)
@@ -219,7 +219,7 @@ export function ExportSheet ({ video, bucket, pieces, total, hasAudio, soundOff,
     setResult(null)
     setProgress(0)
     try {
-      const overlays = texts && texts.some((x) => !isBlur(x))
+      const overlays = texts && texts.some((x) => !isBlur(x) && x.kind !== 'layer')
         ? await textPictures(texts, info, look, total, (n, of) => { setStage(`Preparing text ${n} of ${of}`); setProgress(n / of) })
         : []
       // Each blur as mask pictures of where it is, for FFmpeg to blur through.
@@ -234,6 +234,7 @@ export function ExportSheet ({ video, bucket, pieces, total, hasAudio, soundOff,
         blurs,
         ...(video.project ? { project: video.project.id } : { id: video.id }),
         segments: segmentsOf(pieces, video.id),
+        layers: (texts || []).filter((x) => x.kind === 'layer' && x.start < total).map((l) => ({ src: l.src, image: l.image, style: l.style, start: l.start, end: Math.min(l.end, total), from: l.from || 0, x: l.x, y: l.y, w: l.w, round: l.round || 0, volume: l.volume || 0, aspect: l.aspect })),
         join: mode === 'join' || gif,
         stripAudio: soundOff,
         mode: mode === 'parts' && fast && plain ? 'fast' : 'accurate',
@@ -272,7 +273,8 @@ export function ExportSheet ({ video, bucket, pieces, total, hasAudio, soundOff,
     look.canvas !== 'original' ? `${look.canvas} with a ${look.background === 'black' ? 'black' : 'blurred'} fill` : null,
     sounds.length === 1 ? `♪ ${sounds[0].name}` : sounds.length > 1 ? `${sounds.length} sounds` : null,
     captions.length ? 'captions' : null,
-    plural((texts || []).filter((x) => !x.caption && !isBlur(x)).length, 'text'),
+    plural((texts || []).filter((x) => !x.caption && !isBlur(x) && x.kind !== 'layer').length, 'text'),
+    plural((texts || []).filter((x) => x.kind === 'layer').length, 'overlay'),
     plural((texts || []).filter(isBlur).length, 'blur'),
     pieces.some((p) => speedFields(p).speed) ? 'speed changes' : null,
     cuts ? `${cuts} transition${cuts === 1 ? '' : 's'}` : null,

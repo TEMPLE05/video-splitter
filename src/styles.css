@@ -2409,3 +2409,10 @@ kbd {
 .ed2__side .curve svg { max-width: 100%; }
 /* While Canvas is open: drag the picture to move the video in the frame. */
 .ed__placedrag { position: absolute; inset: 0; z-index: 7; cursor: move; touch-action: none; box-shadow: inset 0 0 0 2px rgba(138, 180, 248, 0.6); border-radius: inherit; }
+
+/* Overlays over the picture: B-roll, picture in picture, logos. */
+.layers { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.layer { position: absolute; overflow: hidden; pointer-events: none; }
+.layer img, .layer video { display: block; width: 100%; height: 100%; }
+.layer.is-chosen { box-shadow: 0 0 0 2px rgba(138, 180, 248, 0.85); }
+.layer.is-movable { pointer-events: auto; cursor: move; touch-action: none; }

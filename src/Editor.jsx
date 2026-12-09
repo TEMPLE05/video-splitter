@@ -11,8 +11,9 @@ import { loadFonts } from './editor/fonts.js'
 
 /** The look of one caption, to copy onto others or save in a look. */
 const captionStyleOf = (c) => ({ x: c.x, y: c.y, size: c.size, font: c.font, style: c.style, color: c.color, ...animsOf(c), hl: c.hl })
-import { BlurPanel, Choice, LookPanel, PartsSplit, SoundPanel, SpeedPanel, TextPanel, Tool, TransitionPanel, TypedSplit } from './editor/panels.jsx'
+import { BlurPanel, Choice, LayerPanel, LookPanel, PartsSplit, SoundPanel, SpeedPanel, TextPanel, Tool, TransitionPanel, TypedSplit } from './editor/panels.jsx'
 import { cleanGrade } from './editor/grade.js'
+import { isLayer, newLayer } from './editor/layers.js'
 import { addStrokes, fitStrokes, isBlur, markSpot, newBlur, placeAt, removeSpot, spotAt } from './editor/blur.js'
 import { AudioSheet, CaptionsSheet, ClipSheet, ExportSheet, LooksSheet, MediaSheet } from './editor/sheets.jsx'
 import usePlayback from './editor/usePlayback.js'
@@ -50,6 +51,7 @@ const TOOL_GROUPS = [
   { id: 'edit', label: 'Edit', hint: 'Split, trim, speed, transitions, more clips', icon: <Scissors size={20} /> },
   { id: 'audio', label: 'Audio', hint: 'Sounds, the clip sound, pulling audio out', icon: <Music size={20} /> },
   { id: 'text', label: 'Text', hint: 'Text, captions, templates', icon: <TextIcon size={20} /> },
+  { id: 'overlay', label: 'Overlay', hint: 'B-roll over a cut, picture in picture, a logo', icon: <Film size={20} /> },
   { id: 'look', label: 'Look', hint: 'The picture\'s look, blurs', icon: <Tone size={20} /> },
   { id: 'frame', label: 'Frame', hint: 'Crop, canvas shape and size', icon: <Aspect size={20} /> }
 ]
@@ -602,6 +604,57 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
     commitEdit({ look: { ...look, ...patch } })
   }
 
+  /* ----------------------------------------------------------- overlays */
+
+  const [layerPick, setLayerPick] = useState(null) // { style, cut } while choosing what to lay over
+  const selectedLayer = selectedText && isLayer(selectedText) ? selectedText : null
+
+  /** Lays a clip or a picture over the picture: where depends on the kind of overlay. */
+  async function addLayer (media) {
+    const pick = layerPick || { style: 'cover' }
+    const T = pb.now()
+    let start
+    let end
+    if (pick.style === 'logo') { start = 0; end = total } else if (pick.cut != null) {
+      start = Math.max(0, pick.cut - 0.8); end = Math.min(total, pick.cut + 0.8)
+    } else {
+      const most = pick.style === 'pip' ? 5 : 2
+      start = Math.min(T, Math.max(0, total - 0.5)); end = Math.min(total, start + Math.min(most, media.duration || most))
+    }
+    const item = newLayer(media, pick.style, start, end)
+    const fixed = withLanes(texts, (t) => t.start, (t) => t.end)
+    item.lane = textLane(fixed, item.start, item.end)
+    commitEdit({ texts: [...fixed, item] })
+    setSheet(null)
+    setLayerPick(null)
+    selectText(item.id)
+    flash(pick.style === 'cover' ? 'Laid over the picture. Drag its bar\'s ends on the timeline to change how long it covers.' : pick.style === 'logo' ? 'Logo added for the whole video. Drag it on the picture to move it.' : 'Added in a corner. Drag it on the picture to move it.')
+  }
+
+  async function addLayerClip (v) {
+    const d = clips[v.id] || await probeVideo(v.id)
+    if (!d.hasVideo) throw new Error('That clip has no picture')
+    setClips((m) => ({ ...m, [v.id]: d }))
+    await addLayer({ id: v.id, name: v.name, image: false, aspect: d.width && d.height ? d.width / d.height : 16 / 9, duration: d.duration })
+  }
+
+  function addLayerImage (m) {
+    const img = new Image()
+    img.onload = () => addLayer({ id: m.id, name: m.name, image: true, aspect: img.naturalWidth / img.naturalHeight || 1 })
+    img.onerror = () => addLayer({ id: m.id, name: m.name, image: true, aspect: 1 })
+    img.src = videoUrl(m.id)
+  }
+
+  function changeLayer (patch, key) {
+    if (!selectedLayer) return
+    commitEdit({ texts: (edit.texts || []).map((x) => (x.id === selectedLayer.id ? { ...x, ...patch } : x)) }, key)
+  }
+
+  function moveLayer (id, patch, done) {
+    if (done) return
+    commitEdit({ texts: (edit.texts || []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }, 'layer:move:' + id)
+  }
+
   /** Canvas Size and Position: the video bigger, smaller or moved in the frame. */
   function setPlace (patch, key) {
     const was = placeOf(look) || { s: 1, x: 0.5, y: 0.5 }
@@ -774,7 +827,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
     const len = Math.min(3, total)
     const start = Math.max(0, Math.min(T, total - len))
     const item = newText(start, start + len)
-    const showing = texts.filter((x) => !x.caption && !isBlur(x) && x.start < item.end && x.end > item.start)
+    const showing = texts.filter((x) => !x.caption && !isBlur(x) && !isLayer(x) && x.start < item.end && x.end > item.start)
     if (showing.length && info) {
       const { W, H } = frameSize(info, look)
       const ctx = document.createElement('canvas').getContext('2d')
@@ -995,9 +1048,9 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
   const sideBusy = Boolean(panel) && !(panel === 'text' && !selectedText && !selectedBlur) && !(panel === 'sound' && !selectedSound)
   // Opening a tool's controls shows its group in the rail.
   useEffect(() => {
-    const g = PANEL_GROUP[panel]
+    const g = panel === 'text' && selectedLayer ? 'overlay' : PANEL_GROUP[panel]
     if (g && g !== group) setGroup(g)
-  }, [panel]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panel, selectedTextId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The piece the speed panel works on: the selected one, or the only one.
   const speedPiece = selected || (pieces.length === 1 ? pieces[0] : null)
@@ -1215,6 +1268,8 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         <Stage
             onVignette={panel === 'look' ? (spot, done) => setGrade({ ...(look.grade || {}), ...spot }, 'look:spot') : undefined}
           onPlace={panel === 'canvas' ? (place) => setPlace(place, 'place:xy') : undefined}
+          onMoveLayer={moveLayer}
+          previewMuted={previewMuted}
           info={info}
           look={look}
           cropping={panel === 'crop'}
@@ -1346,7 +1401,17 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
               onClose={() => selectText(null)}
             />
           ) : null}
-          {panel === 'text' && selectedText && !selectedBlur ? (
+          {panel === 'text' && selectedLayer ? (
+            <LayerPanel
+              key={selectedLayer.id}
+              layer={selectedLayer}
+              total={total}
+              onChange={changeLayer}
+              onDelete={() => { commitEdit({ texts: (edit.texts || []).filter((x) => x.id !== selectedLayer.id) }); selectText(null); flash('Removed that overlay') }}
+              onClose={() => selectText(null)}
+            />
+          ) : null}
+          {panel === 'text' && selectedText && !selectedBlur && !selectedLayer ? (
             <TextPanel
               key={selectedText.id}
               item={selectedText}
@@ -1376,6 +1441,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
               onAll={transitionEverywhere}
               onFades={(patch) => setLook(patch)}
               onBlend={(b) => commitEdit({ pieces: pieces.map((p, i) => (i === selectedJoin ? { ...p, blend: b || undefined } : p)) })}
+              onCover={() => { pb.pause(); setLayerPick({ style: 'cover', cut: offsetsOf(pieces)[selectedJoin] }); setSheet('layer-clip') }}
               onClose={() => { setPanel(null); setSelectedJoin(null) }}
             />
           ) : null}
@@ -1476,7 +1542,14 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
                 <Tool icon={<Sparkle />} label="Templates" onClick={() => { pb.pause(); setSheet('looks') }} disabled={!hist} />
                 </div>
               ) : null}
-              {group === 'look' ? (
+              {group === 'overlay' ? (
+            <div className="ed2__tools">
+              <Tool icon={<Film />} label="Cover with a clip" onClick={() => { pb.pause(); setLayerPick({ style: 'cover' }); setSheet('layer-clip') }} disabled={!hist} title="Lays a clip over the whole picture for a moment; the sound underneath carries on" />
+              <Tool icon={<Film />} label="Picture in picture" onClick={() => { pb.pause(); setLayerPick({ style: 'pip' }); setSheet('layer-clip') }} disabled={!hist} title="A smaller clip in a corner, with rounded corners" />
+              <Tool icon={<Photo />} label="Logo" onClick={() => { pb.pause(); setLayerPick({ style: 'logo' }); setSheet('layer-image') }} disabled={!hist} title="A picture in a corner for the whole video" />
+            </div>
+          ) : null}
+          {group === 'look' ? (
                 <div className="ed2__tools">
                 <Tool icon={<Tone />} label="Look" onClick={() => togglePanel('look')} on={panel === 'look' || Boolean(cleanGrade(look.grade))} disabled={!hist} title="Darker, moody, shaded edges" />
                 <Tool
@@ -1585,6 +1658,8 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
         />
       ) : null}
       {sheet === 'image-pick' ? <MediaSheet kind="image" bucket={bucket} onPick={addPicture} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'layer-clip' ? <ClipSheet bucket={bucket} mainId={video.id} onPick={addLayerClip} onClose={() => { setSheet(null); setLayerPick(null) }} /> : null}
+      {sheet === 'layer-image' ? <MediaSheet kind="image" bucket={bucket} forFill onPick={addLayerImage} onClose={() => { setSheet(null); setLayerPick(null) }} /> : null}
     </div>
   )
 }
