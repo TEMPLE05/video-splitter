@@ -1149,7 +1149,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
   const speedPiece = selected || (pieces.length === 1 ? pieces[0] : null)
   const tidyPiece = (p) => {
     const q = { ...p }
-    for (const k of ['speed', 'speedEnd', 'curve', 'pitch', 'tone', 'smooth']) if (q[k] === undefined) delete q[k]
+    for (const k of ['speed', 'speedEnd', 'curve', 'ease', 'pitch', 'tone', 'smooth']) if (q[k] === undefined) delete q[k]
     return q
   }
 
@@ -1170,8 +1170,8 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
 
   function speedEverywhere () {
     if (!speedPiece) return
-    const { speed, speedEnd, curve, pitch, tone, smooth } = speedPiece
-    commitEdit({ pieces: pieces.map((p) => (isImage(p) ? p : tidyPiece({ ...p, speed, speedEnd, curve, pitch, tone, smooth }))) })
+    const { speed, speedEnd, curve, ease, pitch, tone, smooth } = speedPiece
+    commitEdit({ pieces: pieces.map((p) => (isImage(p) ? p : tidyPiece({ ...p, speed, speedEnd, curve, ease, pitch, tone, smooth }))) })
     flash('Every clip piece now plays at this speed')
   }
 

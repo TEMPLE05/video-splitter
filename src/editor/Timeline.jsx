@@ -337,6 +337,27 @@ export default function Timeline (props) {
         ctx.fillStyle = 'rgba(232, 234, 237, 0.14)'
         ctx.fillRect(a, wy + WAVE_H / 2, w, 1)
       }
+      // A changing speed drawn over the frames: its shape at a glance, slow
+      // low and fast high, with normal speed as a faint line.
+      const sk = isImage(piece) ? null : curveOf(piece)
+      if (sk && !sk.every((q) => q.v === sk[0].v)) {
+        const top0 = wy - FRAMES_H
+        const yv = (v) => top0 + 5 + (1 - (Math.log10(v) + 1) / 2) * (FRAMES_H - 10)
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'
+        ctx.fillRect(a, top0, w, FRAMES_H)
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)'
+        ctx.lineWidth = 1
+        ctx.beginPath(); ctx.moveTo(a, yv(1) + 0.5); ctx.lineTo(b, yv(1) + 0.5); ctx.stroke()
+        ctx.beginPath()
+        let first = true
+        for (let px = Math.max(a, 0); px <= Math.min(b, W); px += 3) {
+          const v = rateAt(piece, sourceAt(piece, (px - a) / p.pps))
+          if (first) { ctx.moveTo(px, yv(v)); first = false } else ctx.lineTo(px, yv(v))
+        }
+        ctx.strokeStyle = '#ffc14d'
+        ctx.lineWidth = 2
+        ctx.stroke()
+      }
       ctx.restore()
 
       const selected = piece.id === p.selectedId

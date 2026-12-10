@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SPEED_MAX, SPEED_MIN, TRANSITIONS, curveOf, formatClock, isImage, lengthOf, parseClock, speedsOf } from './model.js'
-import { CURVES, speedAt, tidyKnots } from './curve.js'
+import { CURVES, clampSpeed, easeKnots, lengthWith, placedKnots, speedAt, tidyKnots, timeTo } from './curve.js'
 import { GRADES, PLAIN_GRADE } from './grade.js'
 import { LAYER_STYLES } from './layers.js'
 import { CAPTION_PRESETS, COLORS, CUSTOM_FONTS, FONTS, IN_ANIMS, LOOP_ANIMS, OUT_ANIMS, SIZE_MAX, SIZE_MIN, STYLES, animsOf } from './text.js'
@@ -487,6 +487,8 @@ const showSpeed = (v) => (v < 1 ? v.toFixed(2) : v.toFixed(1)) + '×'
 export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClose }) {
   const [picked, setPicked] = useState(null) // index of the chosen dot
   const [pieceId, setPieceId] = useState(piece && piece.id)
+  const [fitText, setFitText] = useState('') // Make it last … s
+  const [fitNote, setFitNote] = useState(null)
   if (piece && piece.id !== pieceId) { setPieceId(piece.id); setPicked(null) }
   if (!piece || isImage(piece)) {
     return (
@@ -510,7 +512,25 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
 
   /** A new set of dots for the piece, saved as a curve. */
   const setKnots = (k, step) => onChange({ curve: tidyKnots(k), speed: undefined, speedEnd: undefined }, step)
-  const shown = knots || [{ u: 0, v: 1 }, { u: 1, v: 1 }]
+  // The dots where they were put; with Smooth on, the line between them eases.
+  const shown = placedKnots(piece) || [{ u: 0, v: 1 }, { u: 1, v: 1 }]
+  const line = piece.ease && knots && knots.length > shown.length ? knots : null
+
+  /** The whole curve sped up or slowed down evenly so the piece plays for `target` seconds. */
+  function fitTo (target) {
+    const scaled = (f) => shown.map((q) => ({ u: q.u, v: clampSpeed(q.v * f) }))
+    const len = (f) => lengthWith(footage, piece.ease ? easeKnots(scaled(f)) : scaled(f))
+    let lo = -2.5
+    let hi = 2.5
+    for (let i = 0; i < 50; i++) {
+      const mid = (lo + hi) / 2
+      if (len(10 ** mid) > target) lo = mid; else hi = mid
+    }
+    const k = scaled(10 ** ((lo + hi) / 2))
+    setKnots(k)
+    return lengthWith(footage, piece.ease ? easeKnots(k) : k)
+  }
+
 
   function addPoint () {
     const k = shown.slice()
@@ -552,6 +572,7 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
             <span className="ed__panel-sep" />
             <button className="ed__ghost" onClick={addPoint} title="Adds a dot where the playhead is (or double-click the graph)">+ Add dot</button>
             <button className="ed__ghost" onClick={deletePoint} disabled={!canDelete} title={canDelete ? 'Removes the chosen dot' : 'Click a dot between the two ends first'}>− Delete dot</button>
+            <Choice on={Boolean(piece.ease)} onClick={() => onChange({ ease: piece.ease ? undefined : true })} title="The speed eases in and out of each dot instead of turning a sharp corner, for a more natural slow motion">Smooth</Choice>
             <span className="ed__panel-hint ed__grow">{length}</span>
           </>
         ) : (
@@ -569,9 +590,12 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
         <div className="curvebox">
           <CurveGraph
             knots={shown}
+            line={line}
             at={at}
             picked={picked}
             onPick={setPicked}
+            onDelete={deletePoint}
+            whenOf={(u) => timeTo(footage, knots || shown, u)}
             onChange={(k, drag) => setKnots(k, key + ':drag' + drag)}
             onSeek={onSeekTo}
             onAdd={(u) => {
@@ -588,6 +612,27 @@ export function SpeedPanel ({ piece, count, at, onSeekTo, onChange, onAll, onClo
               </button>
             ))}
           </div>
+        </div>
+      ) : null}
+      {curved ? (
+        <div className="ed__textrow">
+          <form
+            className="curvefit"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const want = parseClock(fitText)
+              if (!(want > 0)) { setFitNote('Type a length, like 6 or 0:06.5'); return }
+              const got = fitTo(want)
+              setFitNote(Math.abs(got - want) > 0.05 ? `As close as the speeds allow: ${formatClock(got, true)} (0.1× to 10×)` : null)
+            }}
+          >
+            <span className="ed__panel-hint ed__nogrow">Make it last</span>
+            <input className="ed__field curvefit__in" value={fitText} onChange={(e) => { setFitText(e.target.value); setFitNote(null) }} placeholder={lengthOf(piece).toFixed(1)} aria-label="Length to fit the curve to, in seconds" onKeyDown={(e) => e.stopPropagation()} />
+            <span className="ed__panel-hint ed__nogrow">s</span>
+            <button className="ed__ghost" type="submit" title="Speeds the whole curve up or down evenly, keeping its shape, so the piece lasts this long; handy to land on a beat">Fit</button>
+          </form>
+          <button className="ed__ghost" onClick={() => { setPicked(null); setKnots(shown.map((q) => ({ u: 1 - q.u, v: q.v })).reverse()) }} title="The curve the other way round: what was slow at the start is slow at the end">Reverse</button>
+          {fitNote ? <p className="ed__panel-hint">{fitNote}</p> : null}
         </div>
       ) : null}
       <div className="ed__textrow">
@@ -767,7 +812,7 @@ const vOf = (y, h) => {
  * speed, sideways to move it; the two ends stay at the ends. Click the graph
  * to move the playhead there; double-click to add a dot.
  */
-function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
+function CurveGraph ({ knots, line, at, picked, onPick, onChange, onSeek, onAdd, onDelete, whenOf }) {
   const box = useRef(null)
   const [w, setW] = useState(600)
   const [dragging, setDragging] = useState(false)
@@ -788,7 +833,9 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
 
   // The line, drawn finely because even changes in speed bend on a log axis.
   const pts = []
-  for (let i = 1; i < knots.length; i++) {
+  const through = line || knots
+  if (line) for (const q of line) pts.push(`${xOf(q.u).toFixed(1)},${yOf(q.v, h).toFixed(1)}`)
+  for (let i = 1; !line && i < through.length; i++) {
     const p = knots[i - 1]
     const q = knots[i]
     for (let s = 0; s <= 8; s++) {
@@ -826,11 +873,34 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
   const up = () => { drag.current = null; setDragging(false) }
   const chosen = picked != null ? knots[picked] : null
 
+  // Arrow keys nudge the chosen dot: up and down its speed, left and right
+  // its moment; Delete removes it. The editor's own keys are kept out.
+  function key (e) {
+    if (picked == null || !knots[picked]) return
+    const k = knots.map((q) => ({ ...q }))
+    const q = k[picked]
+    const last = k.length - 1
+    const fine = e.shiftKey ? 1.01 : 1.05
+    if (e.key === 'ArrowUp') q.v = Math.min(SPEED_MAX, q.v * fine)
+    else if (e.key === 'ArrowDown') q.v = Math.max(SPEED_MIN, q.v / fine)
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && picked > 0 && picked < last) {
+      const step = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.002 : 0.01)
+      q.u = Math.min(Math.max(q.u + step, k[picked - 1].u + 0.01), k[picked + 1].u - 0.01)
+    } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); if (onDelete) onDelete(); return } else return
+    e.preventDefault()
+    e.stopPropagation()
+    if (Math.abs(Math.log10(q.v)) < 0.012) q.v = 1
+    onChange(k, 'keys')
+  }
+
   return (
     <div className="curve" ref={box}>
       <svg
         width={w}
         height={h}
+        tabIndex={0}
+        onKeyDown={key}
+        aria-label="Speed curve: click a dot, then the arrow keys nudge it"
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
@@ -871,7 +941,7 @@ function CurveGraph ({ knots, at, picked, onPick, onChange, onSeek, onAdd }) {
             y={yOf(chosen.v, h) < 30 ? yOf(chosen.v, h) + 24 : yOf(chosen.v, h) - 14}
             textAnchor="middle"
           >
-            {showSpeed(chosen.v)}
+            {showSpeed(chosen.v)}{whenOf ? ` · ${whenOf(chosen.u).toFixed(1)} s` : ''}
           </text>
         ) : null}
       </svg>

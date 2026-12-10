@@ -53,10 +53,63 @@ export function cleanKnots (list) {
  * `speed` with an optional `speedEnd` (the older steady speed and ramp).
  * Null at normal speed.
  */
+/**
+ * A smooth curve through the points (Smooth): the speed eases in and out of
+ * each one instead of turning a sharp corner. A monotone cubic through the
+ * points, on the log of the speed (so halving and doubling bend alike), flat
+ * at every peak, dip and end, then sampled into short straight stretches, so
+ * all the closed-form timing above still applies unchanged.
+ */
+export function easeKnots (k) {
+  if (!k || k.length < 2) return k
+  const n = k.length
+  const xs = k.map((q) => q.u)
+  const ys = k.map((q) => Math.log(q.v))
+  const d = []
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / Math.max(1e-9, xs[i + 1] - xs[i]))
+  const m = new Array(n).fill(0)
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue }
+    const a = m[i] / d[i]
+    const b = m[i + 1] / d[i]
+    const h = a * a + b * b
+    if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i] }
+  }
+  const per = Math.max(1, Math.floor((MAX_KNOTS - 1) / (n - 1)))
+  const out = []
+  for (let i = 0; i < n - 1; i++) {
+    const h = xs[i + 1] - xs[i]
+    for (let s = 0; s < per; s++) {
+      const t = s / per
+      const t2 = t * t
+      const t3 = t2 * t
+      const y = (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1]
+      out.push({ u: xs[i] + t * h, v: clampSpeed(Math.exp(y)) })
+    }
+  }
+  out.push({ u: 1, v: k[n - 1].v })
+  return out
+}
+
+/** The points as placed (before Smooth), or null at normal speed. */
+export function placedKnots (p) {
+  if (!p) return null
+  if (Array.isArray(p.curve)) return cleanKnots(p.curve)
+  if (p.speed != null || p.speedEnd != null) {
+    const a = clampSpeed(p.speed ?? 1)
+    return [{ u: 0, v: a }, { u: 1, v: p.speedEnd != null ? clampSpeed(p.speedEnd) : a }]
+  }
+  return null
+}
+
 export function knotsOf (p) {
   if (!p) return null
   let k = null
-  if (Array.isArray(p.curve)) k = cleanKnots(p.curve)
+  if (Array.isArray(p.curve)) {
+    k = cleanKnots(p.curve)
+    if (p.ease && k && k.length >= 2 && !isSteady(k)) k = easeKnots(k)
+  }
   else if (p.speed != null || p.speedEnd != null) {
     const a = clampSpeed(p.speed ?? 1)
     k = [{ u: 0, v: a }, { u: 1, v: p.speedEnd != null ? clampSpeed(p.speedEnd) : a }]

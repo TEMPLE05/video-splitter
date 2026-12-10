@@ -85,6 +85,8 @@ export function slicePiece (p, from, to) {
     const part = sliceKnots(k, (from - p.start) / L, (to - p.start) / L)
     delete out.speed
     delete out.speedEnd
+    // A smoothed curve is cut as the smooth line it is, not smoothed again.
+    delete out.ease
     if (part.length === 2) { out.speed = part[0].v; out.speedEnd = part[1].v; delete out.curve } else out.curve = part
   }
   return out
