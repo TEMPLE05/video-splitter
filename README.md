@@ -519,6 +519,18 @@ its label shows the speed.
   a little picture of its shape, give you a start to drag about. The new length shows as you drag,
   the preview plays the curve, and the export matches it exactly. Split a
   curved piece and each half carries on the same curve.
+  - **Smooth** makes the speed ease in and out of every dot instead of turning
+    a sharp corner, for a more natural slow motion. The dots stay exactly
+    where you put them.
+  - Click a dot and the **arrow keys** nudge it: up and down for its speed,
+    left and right for its moment (hold `Shift` for finer steps); `Delete`
+    removes it. Its speed and the second it falls at show beside it.
+  - **Make it last … s** and **Fit** speed the whole curve up or down evenly,
+    keeping its shape, so the piece lasts exactly that long: handy for landing
+    on a beat.
+  - **Reverse** turns the curve the other way round.
+  - On the timeline, a curved piece shows its curve drawn over its frames:
+    high where it is fast, low where it is slow.
 - **Voice pitch** is a dial: turn it right for a higher voice (chipmunk), left
   for a deeper one, up to an octave either way, at any speed, even normal
   speed. Drag it, scroll on it or use the arrow keys; double-click puts it back
