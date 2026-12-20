@@ -2,6 +2,7 @@
   "name": "video-splitter",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "description": "Sort a folder of phone video saves into buckets, fast.",
   "scripts": {

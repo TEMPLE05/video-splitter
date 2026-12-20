@@ -930,6 +930,12 @@ src/api.js            Fetch wrappers
 src/styles.css        All styling
 ```
 
+## Licence
+
+The code is free to use, change and share under the [MIT licence](LICENSE).
+The licence covers the code only: the photo and sound in the set-up window
+(`assets/`) are not included in it.
+
 ## Credits
 
 The photo in the set-up window shows Lionel Messi. Video Splitter is a personal,
