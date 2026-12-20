@@ -383,24 +383,44 @@ Documents and Other, and **Put them back** undoes it. Nothing is deleted, and
 
 ## Editing
 
-The editor page, from left to right:
+Every tool has one home, so there is only ever one place to look:
+**add things on the left, change them on the right, cut on the timeline.**
 
-- **The rail and the tool library.** Pick a group (**Edit**, **Audio**,
-  **Text**, **Overlay**, **Look**, **Frame**) and its tools show as cards, each
-  with a line saying what it does. Under them are the bucket's other clips:
-  click one to add it.
-- **The picture.** **Safe area** shows where phone apps cover it with their
-  buttons and captions. Under it: a frame-accurate clock (hours:minutes:
-  seconds:frames), play, mute and full screen.
-- **The inspector.** Settings for the video, as rows of name, slider, value
-  and a reset button: **Video** (size, position, punch in, the look, the fill),
-  **Speed**, and **Audio**. Clicking Speed, Punch in or Look in the library
-  jumps here and lights the setting. When a tool is open its controls take this
-  place, with a back arrow and a close button at the top.
+- **The left: things to add.** Pick a group and its things show as cards,
+  each with a line saying what it does:
+  - **Media**: the bucket's clips and pictures (click one to add it), a
+    **Picture** of your own, and clips from **Other folders**.
+  - **Audio**: the bucket's sound files (click one to add it at the playhead)
+    and **Add sound** for one from anywhere on your computer.
+  - **Text**: **Text** and **Captions**.
+  - **Overlays**: **Cover with a clip**, **Picture in picture**, **Logo**,
+    **Split screen**.
+  - **Effects**: the **filters** (As filmed, Moody, Darker, Spotlight), which
+    change the whole video, then **Blur**, **Transitions** and **Templates**.
+- **The middle: the picture.** **Safe area** shows where phone apps cover it
+  with their buttons and captions. Under it: a frame-accurate clock
+  (hours:minutes:seconds:frames), play, mute and full screen.
+- **The right: the inspector.** Its title says what it is changing:
+  - **Whole video**, when nothing is chosen: the **Frame** (the shape,
+    Original, 9:16, 1:1, 4:5 or 16:9, the size and position of the video in
+    it, Fill the frame, Move on the picture, and Crop), the **Fill** around
+    the video, the **Look**, **Fades** in and out, and **Sound** (the clips'
+    own sound on or off, the sounds you added, and saving the clip's sound as
+    a file).
+  - **Piece 2 of 5**, say, when you click a piece: **Basic** (Punch in) and
+    **Speed** (steady or a curve, and the voice). The × or `Esc` goes back to
+    the whole video.
+  - A **caption**, **text**, **sound**, **overlay**, **blur** or **cut**,
+    when you click one: its own settings.
+  Settings are rows of name, slider, value and a reset button. A tool that
+  opens here has a back arrow and a close button at the top.
+- **The bar over the timeline: cutting.** **Split**, **Delete**, **Split
+  at…**, **Into parts**, **Cut pauses**, then **Speed** and **Punch in**,
+  which open the settings of the chosen piece, or the one at the playhead.
 
-The top bar has the shape of the video (Original, 9:16, 1:1, 4:5, 16:9), whether
-the edit is saved, and Undo, Redo and Export. The timeline runs across the
-bottom with a track for each kind of thing: **Video** (its speaker switches the
+The top bar shows whether the edit is saved, and has Start over, Undo, Redo
+and Export. The timeline runs across the bottom with a track for each kind of
+thing: **Video** (its speaker switches the
 clips' own sound), **Sound** and **Text** (the + adds one; the eye hides texts,
 captions and overlays in the preview only). Pieces show what has been done to
 them: speed, punch-in, a raised voice, a blended cut. Dropping a picture or a
@@ -459,15 +479,16 @@ chops. Four tools hide it:
 - **Cover this cut with a clip…**, in the same panel, lays another clip (some
   B-roll) over the picture for a moment either side of the cut, while the
   voice carries on underneath. Nobody sees the jump.
-- **Punch in** (Edit) zooms a piece in a little, 110 to 130%, or every other
-  piece at once, which makes a jump between two takes look meant.
-- **Cut pauses** (Edit) finds the pauses longer than 0.4, 0.6, 1 or 1.5 s and
+- **Punch in** (over the timeline, or a piece's **Basic** settings) zooms a
+  piece in a little, 110 to 130%, or every other piece at once, which makes a
+  jump between two takes look meant.
+- **Cut pauses** (over the timeline) finds the pauses longer than 0.4, 0.6, 1 or 1.5 s and
   cuts them out, keeping a little either side so no word is clipped. Captions
   move with the cuts, and one undo puts it all back.
 
 ### Overlays
 
-**Overlay** lays a clip or a picture over the video for a stretch. It shows as
+**Overlays** (on the left) lay a clip or a picture over the video for a stretch. It shows as
 a bar marked ▣ in the lanes under the timeline: drag it, or drag its ends, like
 a text. Click it for its panel.
 
@@ -485,22 +506,25 @@ the picture and under blurs and captions, in the preview and the export.
 
 - **Transitions.** Every cut has a small square on the timeline. Click it to
   pick Fade, Black, White, Slide, Wipe, Zoom, Circle or Blur, and how long it
-  lasts; **Use on every cut** copies it to all of them. A transition borrows a
+  lasts; **Use on every cut** copies it to all of them. **Transitions** under
+  Effects on the left puts one on every cut at once. A transition borrows a
   little footage from just beyond the cut, so the edit keeps its length and
   your song, text and captions stay where you put them. If both pieces run to
   the very end of their clips at that cut, there is nothing to borrow, and the
   panel says so.
-- **Fades.** The Transitions tool also fades the whole video in from black and
-  out to black, picture and sound together.
-- **Add clip** brings another clip from any bucket into the same edit, after
+- **Fades**, under Whole video on the right, fade the whole video in from
+  black and out to black, picture and sound together.
+- **Media** on the left adds another clip: one of the bucket's with a click,
+  or one from any bucket with **Other folders** into the same edit, after
   the selected piece or at the end. Trim, split and move it like any other
   piece. A clip of a different shape is fitted into the frame with the blurred
   fill.
 
 ### Speed
 
-**Speed** changes how fast a piece plays: select it on the timeline (or just
-open Speed if the edit is one piece). **Steady** is one speed for the whole
+**Speed** changes how fast a piece plays: click the piece, then its **Speed**
+tab on the right, or press **Speed** over the timeline, which opens the chosen
+piece or the one at the playhead. **Steady** is one speed for the whole
 piece, set with a dial: normal at the top, turn it right for faster (up to
 10x) or left for slower (down to 0.1x). Drag it, scroll on it or use the arrow
 keys, which click through the usual speeds; double-click puts it back to
@@ -569,26 +593,27 @@ one and the × removes it.
 
 ### Sound, crop, canvas and pictures
 
-- **Add sound** places a song or any sound file at the playhead. Pick one
-  from the bucket (audio you pulled out of another clip is listed), or choose
-  one from anywhere on your computer; it is copied into the bucket's `audio`
+- **Audio** on the left places a song or any sound file at the playhead.
+  Click one of the bucket's (audio you pulled out of another clip is listed),
+  or use **Add sound** for one from anywhere on your computer; it is copied into the bucket's `audio`
   folder. Add as many as you like, each at its own time: a song underneath, a
   sound effect at 0:04, a voice line later. Each is a green bar: drag it to
   move it, drag its ends to trim it, click it to set its volume, when it
   starts, and where in the file it starts playing from. A first sound that
   covers the whole edit turns the clip's own sound off, so it replaces it;
-  **Clip sound** turns it back on to hear both.
-- **Crop** shows the whole picture with a box over it. Drag the box, its
+  turn the clips' own sound back on (Whole video, Sound, or the speaker on
+  the Video track) to hear both.
+- **Crop…**, under Whole video, Frame, shows the whole picture with a box over it. Drag the box, its
   corners or its edges; pulling the top and bottom edges in crops the height.
   The 9:16, 1:1, 4:5 and 16:9 buttons lock the box to that shape.
-- **Canvas** sets the shape of the finished video. When the video does not
+- **The shape** of the finished video is set under Whole video, Frame. When the video does not
   fill it, the space around it is filled with a blurred copy of the picture,
   the way TikTok and Shorts do it, with black, or with a **picture** of your
   own, cropped to fill the frame. **Size** makes the video bigger or smaller in
   the frame, **Fill the frame** takes it edge to edge (handy after cropping off
-  black bars), **Fit** puts it back, and while Canvas is open you drag the
-  picture to move the video.
-- **Add picture** puts a still image after the selected piece, or at the end,
+  black bars), its Reset puts it back, and with **Move on the picture** on you
+  drag the picture to move the video.
+- **Pictures**, under Media, put a still image after the selected piece, or at the end,
   for as many seconds as you choose. It is a piece like any other: drag its
   handles to change how long it shows, or delete it. Pictures from your
   computer are copied into the bucket's `images` folder.
@@ -674,7 +699,8 @@ PATH and the app uses that instead.
 
 ### Look
 
-**Look** tones the picture, the way moody edits do:
+**Look**, under Whole video on the right, tones the picture, the way moody
+edits do:
 
 - **Darker / Brighter**, from the middle (as filmed) either way.
 - **Moody**: less colour and more contrast, the dark, serious look.
@@ -682,7 +708,8 @@ PATH and the app uses that instead.
   barely there to strong. Drag the ring on the picture to move the light onto
   the player.
 
-**Moody**, **Darker** and **Spotlight** are ready-made starting points. Texts
+**Moody**, **Darker** and **Spotlight** are ready-made starting points, as
+filter cards under Effects on the left or the menu beside Look. Texts
 and captions are never darkened, and the export looks the same as the
 preview. The vignette stays where you put it; it does not follow anyone
 around.
@@ -700,7 +727,7 @@ shape and the same centre. Using a template is one undo step.
 
 ### Pulling the audio out
 
-**Extract audio** writes the clip's whole soundtrack to its own file in an
+**Save the clip's sound as a file…**, under Whole video, Sound, writes the clip's whole soundtrack to its own file in an
 `audio` subfolder beside the bucket. The video is not modified.
 
 **Keep quality** copies the existing audio straight out into an `.m4a`. It is

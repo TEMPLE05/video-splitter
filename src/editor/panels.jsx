@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SPEED_MAX, SPEED_MIN, TRANSITIONS, curveOf, formatClock, isImage, lengthOf, parseClock, speedsOf } from './model.js'
 import { CURVES, clampSpeed, easeKnots, lengthWith, placedKnots, speedAt, tidyKnots, timeTo } from './curve.js'
-import { GRADES, PLAIN_GRADE } from './grade.js'
 import { LAYER_STYLES } from './layers.js'
 import { CAPTION_PRESETS, COLORS, CUSTOM_FONTS, FONTS, IN_ANIMS, LOOP_ANIMS, OUT_ANIMS, SIZE_MAX, SIZE_MIN, STYLES, animsOf } from './text.js'
 import { loadFont } from './fonts.js'
@@ -353,32 +352,7 @@ export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll,
   )
 }
 
-const FADE_STEPS = [0, 0.5, 1, 2]
-
-/**
- * Transitions between pieces, and fading the whole video in and out. A cut is
- * chosen by clicking its small square on the timeline.
- */
-/** Punch in: a piece zoomed in a little, the trick that makes jump cuts look meant. */
-export function ZoomPanel ({ piece, count, onZoom, onAlternate, onClose }) {
-  const z = piece && !isImage(piece) ? piece.zoom || 1 : null
-  return (
-    <div className="ed__panel ed__panel--text">
-      <div className="ed__textrow">
-        <span className="ed__panel-label ed__nogrow">Punch in</span>
-        {z === null ? <p className="ed__panel-hint">Tap a piece of video on the timeline first.</p> : [1, 1.1, 1.2, 1.3].map((v) => (
-          <Choice key={v} on={Math.abs(z - v) < 0.01} onClick={() => onZoom(v)}>{v === 1 ? 'Off' : Math.round(v * 100) + '%'}</Choice>
-        ))}
-      </div>
-      <p className="ed__panel-hint">Zooming in a little on every other piece makes a jump between two takes look meant.</p>
-      <div className="ed__textrow">
-        {count > 1 ? <button className="ed__ghost" onClick={onAlternate}>Every other piece</button> : null}
-        <span className="ed__grow" />
-        <button className="ed__go" onClick={onClose}>Done</button>
-      </div>
-    </div>
-  )
-}
+export const FADE_STEPS = [0, 0.5, 1, 2]
 
 /** Cut the quiet parts: pauses longer than a chosen length, cut out. */
 export function QuietPanel ({ found, gap, onGap, onCut, onClose }) {
@@ -405,6 +379,10 @@ export function QuietPanel ({ found, gap, onGap, onCut, onClose }) {
   )
 }
 
+/**
+ * Transitions between pieces, and how the sound crosses a cut. A cut is chosen
+ * by clicking its small square on the timeline.
+ */
 export function TransitionPanel ({ join, piece, count, look, playable, onSet, onAll, onFades, onBlend, onCover, onClose }) {
   const t = piece?.transition || null
   const d = t ? t.d : 0.6
@@ -419,7 +397,16 @@ export function TransitionPanel ({ join, piece, count, look, playable, onSet, on
           ))}
         </div>
       ) : (
-        <p className="ed__panel-hint">Click a small square between two pieces on the timeline to add a transition at that cut.</p>
+        <>
+          <p className="ed__panel-hint">Click the small square between two pieces on the timeline to set one cut{count > 1 ? ', or use one on every cut:' : '. There are no cuts yet: split the video first.'}</p>
+          {count > 1 ? (
+            <div className="ed__textrow">
+              {Object.entries(TRANSITIONS).map(([k, label]) => (
+                <Choice key={k} onClick={() => onAll(k, 0.6)}>{label}</Choice>
+              ))}
+            </div>
+          ) : null}
+        </>
       )}
       {join && t ? (
         <div className="ed__textrow">
@@ -457,7 +444,7 @@ export function TransitionPanel ({ join, piece, count, look, playable, onSet, on
           Trim a little off one of them and the transition will play.
         </p>
       ) : null}
-      <div className="ed__textrow">
+      {onFades ? <div className="ed__textrow">
         <span className="ed__panel-label ed__nogrow">Fade in</span>
         {FADE_STEPS.map((v) => (
           <Choice key={'i' + v} on={(look.fadeIn || 0) === v} onClick={() => onFades({ fadeIn: v })}>{v ? v + ' s' : 'Off'}</Choice>
@@ -467,6 +454,8 @@ export function TransitionPanel ({ join, piece, count, look, playable, onSet, on
         {FADE_STEPS.map((v) => (
           <Choice key={'o' + v} on={(look.fadeOut || 0) === v} onClick={() => onFades({ fadeOut: v })}>{v ? v + ' s' : 'Off'}</Choice>
         ))}
+      </div> : null}
+      <div className="ed__textrow">
         <span className="ed__grow" />
         <button className="ed__go" onClick={onClose}>Done</button>
       </div>
@@ -945,48 +934,6 @@ function CurveGraph ({ knots, line, at, picked, onPick, onChange, onSeek, onAdd,
           </text>
         ) : null}
       </svg>
-    </div>
-  )
-}
-
-/**
- * The Look tool: the picture darker or brighter, moody (less colour, more
- * contrast), and its edges shaded (a vignette) to draw the eye to the middle,
- * whose centre is dragged on the picture. Ready-made looks to start from.
- */
-export function LookPanel ({ grade, onChange, onClose }) {
-  const g = { ...PLAIN_GRADE, ...(grade || {}) }
-  const set = (patch, key) => onChange({ ...g, ...patch }, key)
-  const same = (x) => ['bright', 'mood', 'vignette'].every((k) => Math.abs((x[k] || 0) - g[k]) < 0.001)
-  const slider = (label, k, min, ends, hint) => (
-    <label className="ed__panel-hint ed__vol ed__nogrow" title={hint}>
-      <span className="look__end">{ends[0]}</span>
-      <input type="range" min={min * 100} max="100" step="5" value={Math.round(g[k] * 100)} onChange={(e) => set({ [k]: Number(e.target.value) / 100 }, 'look:' + k)} aria-label={label} />
-      <span className="look__end">{ends[1]}</span>
-    </label>
-  )
-  return (
-    <div className="ed__panel ed__panel--text">
-      <div className="ed__textrow">
-        <span className="ed__panel-label ed__nogrow">Look</span>
-        {GRADES.map((x) => (
-          <Choice key={x.id} on={same(x.grade)} onClick={() => set({ ...x.grade, vx: g.vx, vy: g.vy })}>{x.name}</Choice>
-        ))}
-        <span className="ed__grow" />
-        <button className="ed__go" onClick={onClose}>Done</button>
-      </div>
-      <div className="ed__textrow">
-        {slider('Darker or brighter', 'bright', -1, ['Darker', 'Brighter'], 'Darker to the left, brighter to the right; the middle is as filmed')}
-        <span className="ed__panel-sep" />
-        {slider('Moody', 'mood', 0, ['As filmed', 'Moody'], 'Less colour and more contrast, for the dark, moody look')}
-        <span className="ed__panel-sep" />
-        {slider('Vignette', 'vignette', 0, ['Edges', 'Shaded'], 'Shades the four edges so the eye goes to the middle')}
-      </div>
-      <div className="ed__textrow">
-        <span className="ed__panel-hint ed__grow">
-          {g.vignette ? 'Drag the ring on the picture to move where the light is, onto the player.' : 'Texts and captions are never darkened.'} The export looks the same.
-        </span>
-      </div>
     </div>
   )
 }
