@@ -66,18 +66,21 @@ once, and it installs what the app needs and opens the set-up window.
 
 ### The set-up window
 
-It opens the first time, and walks through four short pages:
+It opens the first time, and has two short pages: **Welcome**, then choose
+the folder your videos are in. Choosing it takes you straight to sorting.
 
-1. **Welcome.**
-2. **Videos:** choose the folder your videos are in.
-3. **Captions:** download the speech model for auto captions now, **Quick**
-   (148 MB) or **Better** (488 MB), or later.
-4. **Finish:** checks that FFmpeg is installed (and shows the command to
-   install it if not), and has switches for the **Desktop icon** and **Start
-   with Windows**.
+Everything else waits until you need it:
 
-Every step can be skipped and changed later. To open it again, press `?` on
-the sorting screen and choose **Set-up window**.
+- **Captions** download their speech model the first time you press
+  Captions in the editor (**Quick**, 148 MB, or **Better**, 488 MB).
+- **FFmpeg**: if it is missing, one line over the sorting screen says so and
+  copies the command that installs it.
+- **Desktop icon** and **Start with Windows** are switches in the `?` menu on
+  the sorting screen, under **On this computer**, along with whether FFmpeg
+  was found.
+
+To open the set-up window again (to change the folder, say), press `?` on the
+sorting screen and choose **Set-up window**.
 
 ### On macOS or Linux
 
@@ -93,7 +96,7 @@ while you work; `Ctrl`+`C` stops the app.
 
 ### The desktop icon
 
-Switch on **Desktop icon** on the last page of the set-up window, or
+Switch on **Desktop icon** in the `?` menu on the sorting screen, or
 double-click **`Create Shortcut.bat`** once. Either puts a **Video Splitter**
 icon on your desktop. One click on it starts the server if it is not already
 running, with no console window, and opens the app in a window of its own
@@ -111,7 +114,7 @@ the shortcut carry the app's icon.
 
 The server does not survive a restart, so after shutting down your PC the app
 icon will report that it is not running. Double-click **`Start with Windows.bat`**
-once (or switch on **Start with Windows** in the set-up window) and the server starts quietly at every login from then on, with no console
+once (or switch on **Start with Windows** in the `?` menu) and the server starts quietly at every login from then on, with no console
 window. Run it again to turn that back off.
 
 To stop the server without rebooting, double-click **`Stop Video Splitter.bat`**.
@@ -241,7 +244,10 @@ bars) cannot match a long video just because it is laid out alike. The first tim
 fingerprinted in the background at low priority, a second or two for a short
 clip, so a big library takes a while; you can keep using the app, and the
 library's Look-alikes window shows how far it has got. After that, each new
-video takes a moment. Videos over ten minutes (episodes, films) are left out:
+video takes a moment. While sorting, the check on the video on screen starts
+once it has been showing for under a second, and stops the moment you move
+on, so filing quickly never leaves a trail of checks slowing things down. An
+exact copy is reported straight away, without waiting for it. Videos over ten minutes (episodes, films) are left out:
 they would take hours, and every clip taken from a film would match it.
 Fingerprints live in `.cache/lookalikes`.
 
@@ -901,6 +907,7 @@ src/App.jsx           Switches between sorting, library and editor
 src/Sorter.jsx        The sorting screen, owns its keyboard handling
 src/Player.jsx        Video stage and transport for sorting
 src/Setup.jsx         The set-up window
+src/Extras.jsx        The ? menu's "On this computer": FFmpeg, desktop icon, start with Windows
 src/Phone.jsx         Receiving from a phone: the panel, the question, progress and notes
 src/CopyGate.jsx      Makes a playable copy before the editor opens one that needs it
 src/MakingCopy.jsx    Progress while a playable copy is made

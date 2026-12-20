@@ -117,7 +117,7 @@ export default function App () {
           starts it, then press Retry. No icon there? Run{' '}
           <strong>Create Shortcut.bat</strong> in the app's folder once. To skip
           this for good, switch on <strong>Start with Windows</strong> in the
-          set-up window.
+          ? menu.
         </p>
         <button className="pill pill--solid" onClick={() => setAttempt((a) => a + 1)}>
           Retry

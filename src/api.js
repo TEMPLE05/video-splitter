@@ -24,7 +24,7 @@ export const getState = () => request('/api/state')
 export const findDupes = (id) => request('/api/dupes/' + encodeURIComponent(id))
 
 // Videos that look like one already in a bucket (server/lookalikes.js).
-export const checkLookalikes = (id) => request('/api/lookalikes/check/' + encodeURIComponent(id))
+export const checkLookalikes = (id, signal) => request('/api/lookalikes/check/' + encodeURIComponent(id), { signal })
 export const listLookalikes = () => request('/api/lookalikes')
 export const keepBoth = (a, b) => request('/api/lookalikes/keep', json('POST', { a, b }))
 

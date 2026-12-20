@@ -135,9 +135,13 @@ function popcount (n) {
   return (((n + (n >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24
 }
 
-function run (cmd, args, onData, background) {
+function run (cmd, args, onData, background, signal) {
   return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) { reject(stopped()); return }
     const p = spawn(cmd, args, { windowsHide: true })
+    // Nobody wants the answer any more (the sorter moved on): stop at once.
+    const stop = () => { try { p.kill() } catch { /* already gone */ } }
+    if (signal) signal.addEventListener('abort', stop, { once: true })
     // Background fingerprinting should never make the PC feel slow. (Not the
     // lowest level: on Windows that only runs when the PC is otherwise idle.)
     if (background) try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* not allowed */ }
@@ -145,13 +149,20 @@ function run (cmd, args, onData, background) {
     p.stdout.on('data', onData)
     p.stderr.on('data', (d) => { err = (err + d).slice(-2000) })
     p.on('error', reject)
-    p.on('close', (code) => code === 0 ? resolve() : reject(new Error(err.trim().split('\n').pop() || 'FFmpeg failed')))
+    p.on('close', (code) => {
+      if (signal) signal.removeEventListener('abort', stop)
+      if (signal && signal.aborted) reject(stopped())
+      else if (code === 0) resolve()
+      else reject(new Error(err.trim().split('\n').pop() || 'FFmpeg failed'))
+    })
   })
 }
 
-export async function durationOf (abs) {
+const stopped = () => Object.assign(new Error('Stopped: no longer needed'), { name: 'AbortError' })
+
+export async function durationOf (abs, signal) {
   let out = ''
-  await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', abs], (d) => { out += d })
+  await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', abs], (d) => { out += d }, false, signal)
   return Number(out.trim()) || 0
 }
 
@@ -160,8 +171,8 @@ export async function durationOf (abs) {
  * that has something in it (fades and black screens are left out). A video
  * over LONGEST comes back with no snapshots and `long: true`.
  */
-export async function fingerprintFile (abs, background = false) {
-  const duration = await durationOf(abs).catch(() => 0)
+export async function fingerprintFile (abs, background = false, signal) {
+  const duration = await durationOf(abs, signal).catch((err) => { if (signal && signal.aborted) throw err; return 0 })
   if (duration > LONGEST) return { duration, long: true, t: new Float32Array(0), hi: new Uint32Array(0), lo: new Uint32Array(0) }
   // Skipping the deblocking filter and frames nothing else depends on makes
   // decoding several times faster, and the tiny snapshots look the same.
@@ -181,7 +192,7 @@ export async function fingerprintFile (abs, background = false) {
       n++
       buf = buf.subarray(size)
     }
-  }, background)
+  }, background, signal)
   return { duration: duration || n / FPS, t: Float32Array.from(t), hi: Uint32Array.from(hi), lo: Uint32Array.from(lo) }
 }
 
@@ -384,16 +395,41 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
   }
 
   /** A video's fingerprint, from memory, from disk, or made now. */
-  async function printOf (key, abs, background) {
+  // Fingerprints being made: one job per video, shared by everyone asking for
+  // it, and stopped when every asker has gone (the sorter moved on to the next
+  // clip before this one was done). The background sweep never goes away, so
+  // a job it is waiting for always finishes.
+  const making = new Map() // key -> { promise, users, ctl }
+
+  async function printOf (key, abs, background, signal) {
     let fp = prints.get(key)
     if (fp) return fp
     fp = await store.read(key)
-    if (!fp) {
-      fp = await fingerprintFile(abs, background)
-      await store.write(key, fp).catch(() => {})
+    if (fp) { prints.set(key, fp); return fp }
+    let job = making.get(key)
+    if (!job) {
+      const ctl = new AbortController()
+      job = { users: 0, ctl }
+      job.promise = fingerprintFile(abs, background, ctl.signal)
+        .then(async (made) => { await store.write(key, made).catch(() => {}); prints.set(key, made); return made })
+        .finally(() => { if (making.get(key) === job) making.delete(key) })
+      making.set(key, job)
     }
-    prints.set(key, fp)
-    return fp
+    const mine = job
+    mine.users++
+    let left = false
+    const leave = () => {
+      if (left) return
+      left = true
+      if (--mine.users === 0 && making.get(key) === mine) { making.delete(key); mine.ctl.abort() }
+    }
+    if (!signal) { try { return await mine.promise } finally { leave() } }
+    return new Promise((resolve, reject) => {
+      const gone = () => { leave(); reject(stopped()) }
+      if (signal.aborted) { gone(); return }
+      signal.addEventListener('abort', gone, { once: true })
+      mine.promise.then(resolve, reject).finally(() => { signal.removeEventListener('abort', gone); leave() })
+    })
   }
 
   /** Compares one fingerprint with the given ones that are ready, a few at a time. */
@@ -472,7 +508,11 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
     await loadMade()
     work().catch(() => {})
     const key = store.keyOf(abs, st)
-    const fp = await printOf(key, abs)
+    // The sorter drops the question when it moves on; then the work stops too.
+    const ctl = new AbortController()
+    res.on('close', () => { if (!res.writableEnded) ctl.abort() })
+    let fp
+    try { fp = await printOf(key, abs, false, ctl.signal) } catch (err) { if (ctl.signal.aborted) return; throw err }
     if (fp.long) { res.json({ matches: [], long: true }); return }
     const kept = keptPairs()
     const keys = [...library.keys()].filter((k) => !kept.has(pairKey(key, k)))

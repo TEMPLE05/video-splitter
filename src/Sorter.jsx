@@ -3,7 +3,11 @@ import Player from './Player.jsx'
 import { Back, Check, Close, Download, Folder, Grid, Help, Phone, Plus, Skip, Undo } from './icons.jsx'
 import ConfirmRemove from './ConfirmRemove.jsx'
 import Compare from './Compare.jsx'
+import Extras, { WINGET, useCopyWinget } from './Extras.jsx'
 import { assign, checkLookalikes, createBucket, findDupes, keepBoth, trashClips, undo, videoUrl } from './api.js'
+
+// How long a clip is on screen before its look-alike check starts (ms).
+const LOOK_AFTER = 700
 
 // Same natural order the server uses, with one shared collator rather than
 // localeCompare's options form, which rebuilds one per comparison.
@@ -40,6 +44,7 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
+  const [wingetCopied, copyWinget] = useCopyWinget()
   const [idle, setIdle] = useState(false)
   const [removing, setRemoving] = useState(null)
   const playerRef = useRef(null)
@@ -108,17 +113,26 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
   // exact copy this is a guess, so it only says so and offers to compare.
   const [alike, setAlike] = useState({ id: null, matches: [] })
   const [comparing, setComparing] = useState(null)
+  // This one reads the video's frames, which is real work, so it waits until a
+  // clip has been on screen for a moment: filing quickly never leaves a trail
+  // of checks running for clips already gone. Moving on cancels it, and the
+  // server stops reading the frames.
   useEffect(() => {
     if (!current || !state.tools) return
     let stale = false
     const id = current.id
-    checkLookalikes(id).then((r) => { if (!stale) setAlike({ id, matches: r.matches || [], me: r.me }) }).catch(() => { if (!stale) setAlike({ id, matches: [] }) })
-    return () => { stale = true }
+    const ctl = new AbortController()
+    const timer = setTimeout(() => {
+      checkLookalikes(id, ctl.signal)
+        .then((r) => { if (!stale) setAlike({ id, matches: r.matches || [], me: r.me }) })
+        .catch(() => { if (!stale) setAlike({ id, matches: [] }) })
+    }, LOOK_AFTER)
+    return () => { stale = true; clearTimeout(timer); ctl.abort() }
   }, [current && current.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Both checks answer at their own pace (an exact copy is a look-alike too,
-  // and is usually found second). Nothing shows until both have answered,
-  // then only one note: an exact copy wins, being certain.
-  const bothChecked = current && dupes.id === current.id && (alike.id === current.id || !state.tools)
+  // Both checks answer at their own pace. An exact copy shows as soon as it is
+  // found (it is certain, and wins over a look-alike); otherwise nothing shows
+  // until both have answered, so only one note ever appears.
+  const bothChecked = current && dupes.id === current.id && (dupes.matches.length > 0 || alike.id === current.id || !state.tools)
   const twinIds = new Set(twins.map((m) => m.id))
   const alikes = bothChecked && !twins.length ? alike.matches.filter((m) => !twinIds.has(m.id)) : []
 
@@ -472,6 +486,13 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
         </div>
       </header>
 
+      {!state.tools ? (
+        <div className="toolnote" role="status">
+          <span>FFmpeg is not installed, so previews, look-alikes and editing will not work. Install it with <code>{WINGET}</code>, then restart Video Splitter.</span>
+          <button className="pill pill--sm" onClick={copyWinget}>{wingetCopied ? 'Copied' : 'Copy'}</button>
+        </div>
+      ) : null}
+
       <div className={'dock' + (hide ? ' is-dim' : '')}>
         {state.buckets.length === 0 && !adding ? (
           <p className="dock__hint">Make a bucket to start filing</p>
@@ -663,6 +684,8 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
               Video Splitter is open source. Ideas, bugs, or want to build on it together?{' '}
               <a href="https://github.com/TEMPLE05/video-splitter" target="_blank" rel="noreferrer">github.com/TEMPLE05/video-splitter</a>
             </p>
+            <h3 className="sheet__sub">On this computer</h3>
+            <Extras tools={state.tools} />
             {onSetup ? (
               <p className="sheet__about sheet__again">
                 <button type="button" onClick={() => { setHelpOpen(false); onSetup() }}>Set-up window</button>

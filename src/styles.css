@@ -4,7 +4,8 @@
   --bg: #000;
   --text: #e8eaed;
   --dim: rgba(232, 234, 237, 0.64);
-  --faint: rgba(232, 234, 237, 0.38);
+  /* Quiet, but still 4.5:1 against black, so small hints stay readable. */
+  --faint: rgba(232, 234, 237, 0.54);
   --accent: #8ab4f8;
   --bad: #f28b82;
 
@@ -2549,3 +2550,22 @@ kbd {
 .ed3__tlbtn.is-on { background: rgba(138, 180, 248, 0.14); color: var(--accent); }
 /* The inspector's header closes it, so a panel shown there needs no Done of its own. */
 .insp .ed__panel--speed .ed__textrow > .ed__go { display: none; }
+
+/* Windows' "Show animations" off: nothing slides, pulses or spins anywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* FFmpeg missing: one line over the sorter, gone once it is installed. */
+.toolnote { position: fixed; top: 64px; left: 50%; z-index: 30; display: flex; align-items: center; gap: 12px; max-width: min(760px, calc(100vw - 32px)); padding: 9px 10px 9px 16px; border: 1px solid rgba(242, 139, 130, 0.4); border-radius: 14px; background: rgba(30, 14, 14, 0.92); color: var(--text); font-size: 13px; line-height: 1.45; transform: translateX(-50%); }
+.toolnote code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); font-size: 12px; }
+.toolnote .pill { flex: none; }
+
+/* This computer's extras, in the ? menu. */
+.sheet .extras { margin-top: 4px; }
+.sheet .extras .setup__row { padding: 11px 0; }

@@ -1,32 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import SourcePicker from './SourcePicker.jsx'
-import { Back, Captions, Check, Close, Download, Film, Folder, Lock, Replay, Scissors, VolumeOff, VolumeOn } from './icons.jsx'
-import { captionsStatus, getShortcut, installCaptions, setShortcut } from './api.js'
+import { Back, Captions, Check, Close, Folder, Lock, Replay, Scissors, VolumeOff, VolumeOn } from './icons.jsx'
 
-const STEPS = ['Welcome', 'Videos', 'Captions', 'Finish']
-
-const MODELS = {
-  base: { name: 'Quick', size: '148 MB', note: 'Good for clear speech. About a minute to caption ten minutes of video.' },
-  small: { name: 'Better', size: '488 MB', note: 'Catches more words and accents, and translates better. About three times slower.' }
-}
-
-const WINGET = 'winget install Gyan.FFmpeg'
+const STEPS = ['Welcome', 'Videos']
 
 /**
- * The set-up window: shown the first time the app opens, and again from
- * ?setup. Four short steps: a welcome, where the videos are, the captions
- * download, and the finishing touches (FFmpeg, install as an app, start
- * with Windows). Every step can be skipped and changed later.
+ * The set-up window: shown the first time the app opens, and again from the
+ * ? menu. Two short steps, a welcome and where the videos are, then straight
+ * into sorting. Everything else waits until it is needed: captions download
+ * the first time Captions is pressed, the sorter says so if FFmpeg is
+ * missing, and the desktop icon and Start with Windows are in the ? menu.
  */
 export default function Setup ({ state, onState, onDone }) {
   const [step, setStep] = useState(0)
-  const [caps, setCaps] = useState(null)
-  const [pick, setPick] = useState(null)
-  const [installing, setInstalling] = useState(false)
-  const [error, setError] = useState(null)
-  // The two Windows shortcuts, each { supported, on } once asked.
-  const [links, setLinks] = useState({})
-  const [copied, setCopied] = useState(false)
   // The picture and sound from the assets folder, if there are any.
   const [photo, setPhoto] = useState(true)
   const [sound, setSound] = useState(true)
@@ -43,34 +29,6 @@ export default function Setup ({ state, onState, onDone }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [canClose, onDone])
-
-  // The captions download, while one runs, is watched until it is done.
-  useEffect(() => {
-    let timer
-    let stop = false
-    const look = async () => {
-      try {
-        const s = await captionsStatus()
-        if (stop) return
-        setCaps(s)
-        if (s.install && !s.install.error) timer = setTimeout(look, 800)
-        else {
-          if (s.install && s.install.error) setError(s.install.error)
-          setInstalling(false)
-        }
-      } catch (err) {
-        if (!stop) { setError(err.message); setInstalling(false) }
-      }
-    }
-    look()
-    return () => { stop = true; clearTimeout(timer) }
-  }, [installing])
-
-  useEffect(() => {
-    for (const kind of ['startup', 'desktop-icon']) {
-      getShortcut(kind).catch(() => ({ stale: true, supported: false, on: false })).then((v) => setLinks((l) => ({ ...l, [kind]: v })))
-    }
-  }, [])
 
   // The sound plays as the window opens where the browser allows it (the
   // installed app does); elsewhere it waits for the first press.
@@ -102,57 +60,15 @@ export default function Setup ({ state, onState, onDone }) {
     a.play().catch(() => {})
   }
 
-  async function toggleLink (kind, on) {
-    setError(null)
-    try {
-      const v = await setShortcut(kind, on)
-      setLinks((l) => ({ ...l, [kind]: v }))
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  // Quick is suggested, unless a model is already here.
-  useEffect(() => {
-    if (!caps || pick) return
-    setPick(Object.keys(MODELS).find((k) => caps.models?.[k]?.ready) || 'base')
-  }, [caps, pick])
-
-  const ready = (k) => Boolean(caps?.models?.[k]?.ready)
-  const haveModels = Object.keys(MODELS).filter(ready).map((k) => MODELS[k].name).join(' and ')
-  const progress = caps?.install && caps.install.total ? caps.install.received / caps.install.total : 0
-
-  async function download () {
-    setError(null)
-    try {
-      await installCaptions(pick)
-      setInstalling(true)
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  function copy () {
-    navigator.clipboard?.writeText(WINGET).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1800)
-    })
-  }
-
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1))
   const back = () => setStep((s) => Math.max(s - 1, 0))
 
   // The main button's job on this step.
-  const waitingForModel = step === 2 && pick && pick !== 'later' && !ready(pick)
   const action = step === 0
     ? { label: 'Get started', go: () => { chime(); next() } }
-    : step === 2
-      ? (waitingForModel
-          ? { label: installing ? 'Downloading…' : 'Download', go: download, disabled: installing || !caps }
-          : { label: 'Next', go: next })
-      : step === 3
-        ? { label: 'Start sorting', go: onDone, disabled: !state.sourceDir, title: state.sourceDir ? undefined : 'Choose a videos folder first' }
-        : null
+    : state.sourceDir
+      ? { label: 'Keep this folder', go: onDone, plain: true }
+      : null
 
   return (
     <div className="setup">
@@ -209,7 +125,7 @@ export default function Setup ({ state, onState, onDone }) {
                   <li><Captions size={20} /><div><strong>Caption them</strong><span>Written from the speech, and translated when you need it.</span></div></li>
                   <li><Lock size={20} /><div><strong>Kept on this computer</strong><span>Nothing is uploaded, and there is no account to make.</span></div></li>
                 </ul>
-                <p className="setup__hint">Set-up takes about a minute, and you can change any of it later.</p>
+                <p className="setup__hint">One step: choose where your videos are, and you are sorting.</p>
               </>
             ) : null}
 
@@ -220,122 +136,15 @@ export default function Setup ({ state, onState, onDone }) {
                   Pick the folder your phone videos land in. The folders you sort into
                   are made inside it, and nothing ever leaves it.
                 </p>
-                <SourcePicker current={state.sourceDir} onPicked={(s) => { onState(s); next() }} onCancel={null} />
+                <SourcePicker current={state.sourceDir} onPicked={(s) => { onState(s); onDone() }} onCancel={null} />
               </>
             ) : null}
 
-            {step === 2 ? (
-              <>
-                <h1 className="setup__title">Get captions ready</h1>
-                <p className="setup__lead">
-                  Captions are written by a speech program that runs on this computer, so
-                  they work offline. It is a one-time download, and speech in other
-                  languages can be translated into English.
-                </p>
-                <div className="setup__choices" role="radiogroup" aria-label="Captions download">
-                  {Object.entries(MODELS).map(([k, m]) => (
-                    <button
-                      key={k}
-                      className={'choice' + (pick === k ? ' is-on' : '')}
-                      role="radio"
-                      aria-checked={pick === k}
-                      onClick={() => setPick(k)}
-                      disabled={installing}
-                    >
-                      <div><strong>{m.name} <em className="setup__size">{m.size}</em></strong><span>{m.note}</span></div>
-                      {ready(k) ? <b className="setup__badge"><Check size={13} /> Downloaded</b> : null}
-                    </button>
-                  ))}
-                  <button
-                    className={'choice' + (pick === 'later' ? ' is-on' : '')}
-                    role="radio"
-                    aria-checked={pick === 'later'}
-                    onClick={() => setPick('later')}
-                    disabled={installing}
-                  >
-                    <div><strong>Later</strong><span>It downloads the first time you press Captions in the editor.</span></div>
-                  </button>
-                </div>
-                {installing && caps?.install ? (
-                  <div className="setup__progress">
-                    <div className="setup__bar"><i style={{ width: Math.round(progress * 100) + '%' }} /></div>
-                    <span>{caps.install.phase === 'model' ? 'Downloading the language model' : 'Downloading the speech program'}… {Math.round(progress * 100)}%</span>
-                  </div>
-                ) : null}
-              </>
-            ) : null}
-
-            {step === 3 ? (
-              <>
-                <h1 className="setup__title">Finishing touches</h1>
-                <p className="setup__lead">Three optional extras. To change them later, press ? and choose Set‑up window.</p>
-                {/* What the earlier steps settled, in one glance before finishing. */}
-                <ul className="setup__summary">
-                  <li title={state.sourceDir || ''}>
-                    <Check size={14} />
-                    <span>Videos from <strong>{state.sourceDir ? state.sourceDir.split(/[\\/]/).filter(Boolean).pop() : 'no folder yet'}</strong></span>
-                  </li>
-                  <li>
-                    <Check size={14} />
-                    <span>{haveModels
-                      ? <>Captions ready: <strong>{haveModels}</strong></>
-                      : 'Captions download the first time you use them'}</span>
-                  </li>
-                </ul>
-                <div className="setup__rows">
-                  <div className="setup__row">
-                    <Film size={20} />
-                    <div>
-                      <strong>FFmpeg {state.tools
-                        ? <b className="setup__badge"><Check size={13} /> Found</b>
-                        : <b className="setup__badge setup__badge--no">Not found</b>}
-                      </strong>
-                      <span>{state.tools
-                        ? 'Cuts and exports your videos. Already installed.'
-                        : <>Needed to cut and export. Install it from a terminal with <code>{WINGET}</code>, then restart the app.</>}
-                      </span>
-                    </div>
-                    {!state.tools ? <button className="pill pill--sm" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button> : null}
-                  </div>
-                  {[
-                    { kind: 'desktop-icon', icon: <Download size={20} />, title: 'Desktop icon', text: 'One click starts Video Splitter and opens it in its own window.' },
-                    { kind: 'startup', icon: <Replay size={20} />, title: 'Start with Windows', text: 'Starts quietly in the background when you sign in, so the app opens instantly.' }
-                  ].map(({ kind, icon, title, text }) => {
-                    const v = links[kind]
-                    return (
-                      <div className="setup__row" key={kind}>
-                        {icon}
-                        <div>
-                          <strong>{title}</strong>
-                          <span>{v && v.stale
-                            ? 'Restart Video Splitter to use this: the running server is older than this page.'
-                            : v && !v.supported ? 'Only on Windows.' : text}</span>
-                        </div>
-                        <label className="switch">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(v && v.on)}
-                            disabled={!v || !v.supported}
-                            onChange={(e) => toggleLink(kind, e.target.checked)}
-                            aria-label={title}
-                          />
-                          <i />
-                        </label>
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            ) : null}
-
-            {error ? <p className="setup__error">{error}</p> : null}
           </div>
 
           <footer className="setup__foot">
-            {step > 0 ? <button className="pill" onClick={back} disabled={installing}><Back size={15} /> Back</button> : null}
-            {step === 1 && state.sourceDir ? <button className="pill setup__keep" onClick={next}>Keep this folder</button> : null}
-            {step === 2 && waitingForModel && !installing ? <button className="setup__skip" onClick={() => { setPick('later'); next() }}>Skip for now</button> : null}
-            {action ? <button className="pill pill--solid" onClick={action.go} disabled={action.disabled} title={action.title}>{action.label}</button> : null}
+            {step > 0 ? <button className="pill" onClick={back}><Back size={15} /> Back</button> : null}
+            {action ? <button className={'pill' + (action.plain ? '' : ' pill--solid')} onClick={action.go} disabled={action.disabled} title={action.title}>{action.label}</button> : null}
           </footer>
         </section>
       </div>
