@@ -88,7 +88,7 @@ export default function Viewer ({ videos, start, folder, onClose, onEdit }) {
       if (!keys[e.key] || e.ctrlKey || e.metaKey || e.altKey) return
       e.preventDefault()
       e.stopPropagation()
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onClose(video)
       else if (e.key === 'ArrowRight') step(1)
       else if (e.key === 'ArrowLeft') step(-1)
       else if (e.key === ' ') playerRef.current?.togglePlay()
