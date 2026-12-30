@@ -53,7 +53,7 @@ function watchButtonDue () {
  * The round tick in the corner selects it; so does Ctrl-click, and Shift-click
  * selects a run. Once anything is selected, a plain click selects too.
  */
-function Card ({ video, onOpen, onEdit, selected, selecting, onSelect, quiet }) {
+function Card ({ video, onOpen, onEdit, selected, selecting, onSelect, quiet, landed }) {
   const [preview, setPreview] = useState(false)
   const timer = useRef(null)
 
@@ -68,7 +68,7 @@ function Card ({ video, onOpen, onEdit, selected, selecting, onSelect, quiet }) 
   useEffect(() => () => clearTimeout(timer.current), [])
 
   return (
-    <div className={'cardbox cardbox--clip' + (selected ? ' is-selected' : '') + (selecting ? ' is-selecting' : '')}>
+    <div data-clip={video.id} className={'cardbox cardbox--clip' + (selected ? ' is-selected' : '') + (selecting ? ' is-selecting' : '') + (landed ? ' is-landed' : '')}>
       <button
         className="card"
         onClick={(e) => {
@@ -441,6 +441,7 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
   const [pair, setPair] = useState(null) // a look-alike pair open in Compare
   const [alikeRound, setAlikeRound] = useState(0)
   const [viewing, setViewing] = useState(null) // the clip viewing mode opened at
+  const [landed, setLanded] = useState(null) // the clip viewing mode was left on
   const [watchDue, setWatchDue] = useState(false)
   const lastPick = useRef(null)
 
@@ -550,6 +551,20 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
     if (openId) return
     tidyInfo().then(setTidy).catch(() => setTidy(null))
   }, [openId, state.sourceDir])
+
+  // Leaving viewing mode lands on the clip you were last watching, which may
+  // be well down the folder: it is scrolled to the middle and ringed for a
+  // moment so the eye finds it.
+  useEffect(() => {
+    if (!landed || !scroller.current) return
+    const card = scroller.current.querySelector('[data-clip="' + CSS.escape(landed) + '"]')
+    if (card) {
+      card.scrollIntoView({ block: 'center', inline: 'nearest' })
+      scrollNow.current = scroller.current.scrollTop
+    }
+    const t = setTimeout(() => setLanded(null), 1200)
+    return () => clearTimeout(t)
+  }, [landed])
 
   // Seen once a folder with clips in it is on screen, not before.
   const hasClips = Boolean(data && data.videos.length)
@@ -705,6 +720,7 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
               onOpen={() => setViewing(i)}
               onEdit={() => openClip(v)}
               quiet={viewing !== null}
+              landed={landed === v.id}
               selected={selected.has(v.id)}
               selecting={selecting}
               onSelect={(e) => toggle(v, e)}
@@ -717,7 +733,7 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
             videos={videos}
             start={Math.min(viewing, videos.length - 1)}
             folder={open.name}
-            onClose={() => setViewing(null)}
+            onClose={(last) => { setViewing(null); setLanded(last.id) }}
             onEdit={openClip}
           />
         ) : null}

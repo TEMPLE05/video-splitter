@@ -401,7 +401,8 @@ choice. While the two are apart, the scissors opens the clip on screen in the
 editor. Leave them alone for a few seconds, or move the pointer away, and
 they join back into the scissors.
 
-`Esc` leaves viewing mode, and you land back in the folder where you were.
+`Esc` leaves viewing mode. The folder scrolls to the clip you were last
+watching, and a soft ring round it fades away so your eye finds it.
 There is no filing or moving here; the sorter is for that. A clip the browser
 cannot play gets a playable copy made first, as in the sorter and the editor.
 
