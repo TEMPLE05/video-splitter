@@ -5,7 +5,8 @@ import { cleanGrade } from './grade.js'
 import { blurMasks, blurRadius, isBlur } from './blur.js'
 import { ANIMS, CAPTION_PRESETS, STYLES, animsOf, drawText, fontOf, textFrames } from './text.js'
 import { CaptionLookButton, Choice } from './panels.jsx'
-import { Captions, Check, Download, Music } from '../icons.jsx'
+import { Captions, Download, Music } from '../icons.jsx'
+import { SuccessCheck } from '../motion.jsx'
 import {
   captionsStatus, deleteLook, exportJob, exportStart, exportStop, getState, installCaptions, listBucket, listLooks,
   listMedia, pullAudio, saveLook, thumbUrl, transcribe, uploadMedia
@@ -117,7 +118,7 @@ export function Written ({ result }) {
   return (
     <div className="written">
       <p className="written__head">
-        <Check size={14} /> {list.length} file{list.length === 1 ? '' : 's'} saved
+        <SuccessCheck size={14} rise={14} color="var(--accent)" /> {list.length} file{list.length === 1 ? '' : 's'} saved
       </p>
       {/* The full path, because "it went somewhere" is not an answer. */}
       <p className="written__where" title={result.dir}>{result.dir}</p>

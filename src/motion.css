@@ -1,0 +1,138 @@
+/* Small motion pieces, used across the app. Everything here is quiet on
+   purpose, and the app-wide reduced-motion rule at the end of styles.css
+   switches all of it off. The pieces live in motion.jsx. */
+
+:root {
+  --m-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --m-soft: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ------------------------------------------------------------ number pop
+   Only the digits that changed swap. The old one floats up and away, the new
+   one rises in a moment later, a touch bigger than it ends up. */
+.npop { position: relative; display: inline-flex; font-variant-numeric: tabular-nums; }
+.npop__digits { display: inline-flex; }
+.npop__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.npop__d { display: inline-grid; }
+.npop__d > span { grid-area: 1 / 1; }
+.npop__old { animation: npop-out 155ms var(--m-soft) forwards; pointer-events: none; }
+.npop__new { animation: npop-in 600ms var(--m-out) backwards; animation-delay: calc(50ms + var(--i, 0) * 40ms); }
+@keyframes npop-out {
+  to { opacity: 0; transform: translateY(-0.52em) scale(0.7); filter: blur(3px); }
+}
+@keyframes npop-in {
+  0% { opacity: 0; transform: translateY(0.52em) scale(0.7); filter: blur(3px); }
+  38% { opacity: 1; transform: translateY(0) scale(1.03); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+/* ----------------------------------------------------------------- badge
+   A dot or a small count on the corner of a button. The button needs
+   position: relative. */
+.mbadge { position: absolute; top: -6px; right: -8px; z-index: 1; pointer-events: none; animation: mbadge-slide 260ms var(--m-out) backwards; }
+.mbadge__dot {
+  display: grid; place-items: center; min-width: 8px; height: 8px; padding: 0; border-radius: 999px;
+  background: var(--accent); color: #06203f; font-size: 9px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px #000;
+  animation: mbadge-in 500ms var(--m-spring) backwards, mbadge-fade 400ms ease-out backwards;
+}
+.mbadge--count .mbadge__dot { min-width: 14px; height: 14px; padding: 0 4px; }
+.mbadge--bad .mbadge__dot { background: var(--bad); color: #3a0a06; }
+.mbadge.is-leaving { animation: none; }
+.mbadge.is-leaving .mbadge__dot { animation: mbadge-out 180ms var(--m-soft) forwards; }
+@keyframes mbadge-slide { from { transform: translate(-8.2px, 12.4px); } }
+@keyframes mbadge-in { from { transform: scale(0); filter: blur(2px); } }
+@keyframes mbadge-fade { from { opacity: 0; } }
+@keyframes mbadge-out { to { transform: scale(0); opacity: 0; filter: blur(2px); } }
+
+/* ------------------------------------------------------------------ menu
+   Opens from the corner it hangs off, and closes a little faster. The origin
+   is set inline from the placement. */
+.mmenu { animation: mmenu-in 250ms var(--m-out) backwards; }
+.mmenu.is-leaving { animation: mmenu-out 150ms var(--m-soft) forwards; pointer-events: none; }
+.mmenu--float {
+  position: absolute; z-index: 20; min-width: 150px; padding: 4px; border: 1px solid var(--edge); border-radius: 12px;
+  background: var(--smoke); box-shadow: var(--lift); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+}
+.mmenu--float[data-origin='top-right'] { top: calc(100% + 6px); right: 0; }
+.mmenu--float[data-origin='top-left'] { top: calc(100% + 6px); left: 0; }
+.mmenu--float[data-origin='bottom-right'] { bottom: calc(100% + 6px); right: 0; }
+.mmenu--float[data-origin='bottom-left'] { bottom: calc(100% + 6px); left: 0; }
+.mmenu__item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 9px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.mmenu__item:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.mmenu__item:disabled { opacity: 0.4; cursor: default; }
+@keyframes mmenu-in { from { opacity: 0; transform: scale(0.97); } }
+@keyframes mmenu-out { to { opacity: 0; transform: scale(0.99); } }
+
+/* ----------------------------------------------------------------- check
+   Rises in with a little overshoot, then the tick draws itself. */
+.mcheck { flex: none; overflow: visible; animation: mcheck-in 500ms cubic-bezier(0.34, 1.35, 0.64, 1) backwards; }
+.mcheck path { stroke-dasharray: 20; stroke-dashoffset: 0; animation: mcheck-draw 360ms var(--m-out) 80ms backwards; }
+@keyframes mcheck-in { from { opacity: 0; transform: translateY(var(--rise, 40px)) rotate(80deg); filter: blur(10px); } }
+@keyframes mcheck-draw { from { stroke-dashoffset: 20; } }
+
+/* ----------------------------------------------------------------- shake
+   Errors and warnings nudge sideways once when they appear. The individual
+   translate property is used so a banner that centres itself with transform
+   keeps its place. */
+.m-shake,
+.sheet__error, .libnote--error, .ed__panel-error, .setup__error, .picker__status--error,
+.ed__error, .toolnote, .alert, .phonebar--warn, .ed3__state.is-error, .ed__busy.is-bad {
+  animation: m-shake 280ms var(--m-out), m-errfade 280ms var(--m-out);
+}
+@keyframes m-shake {
+  0% { translate: 0 0; animation-timing-function: var(--m-out); }
+  25% { translate: 6px 0; animation-timing-function: var(--m-out); }
+  50% { translate: -6px 0; animation-timing-function: var(--m-out); }
+  75% { translate: 4px 0; animation-timing-function: var(--m-out); }
+  100% { translate: 0 0; }
+}
+/* The colour comes in from the plain text colour rather than flashing. */
+@keyframes m-errfade { from { color: var(--text); border-color: transparent; } }
+.alert { animation: m-shake 280ms var(--m-out); }
+.ed3__state.is-error { animation: m-shake 280ms var(--m-out), m-errfade 280ms var(--m-out); }
+
+/* ------------------------------------------------------------------ tabs
+   One pill behind the active tab, sliding to the next. The hook sets where
+   it sits; it snaps into place on first paint and on resize. */
+.mtabs { position: relative; }
+.mtabs::before {
+  content: ''; position: absolute; left: 0; top: var(--pill-y, 0); width: var(--pill-w, 0); height: var(--pill-h, 0);
+  border-radius: 8px; background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transform: translateX(var(--pill-x, 0));
+  transition: transform 250ms var(--m-out), width 250ms var(--m-out);
+  pointer-events: none;
+}
+.mtabs.is-snap::before { transition: none; }
+.mtabs > * { position: relative; }
+.mtabs .insp__tab, .mtabs .ed__tab { border-bottom-color: transparent !important; border-radius: 8px; transition: color 0.2s; }
+.mtabs.insp__tabs { padding-bottom: 6px; }
+
+/* ---------------------------------------------------------------- toggle */
+.switch i { transition: background 0.2s, border-color 0.2s; }
+/* One small overshoot, and no animation on first load: it is a transition,
+   so it only runs when the switch is actually flipped. */
+.switch i::after { transition: transform 350ms cubic-bezier(0.3, 1.42, 0.55, 1), background 0.2s; }
+
+/* ----------------------------------------------------- skeleton and reveal */
+.mskel { display: block; min-height: 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); animation: mskel-pulse 1000ms ease-in-out infinite; }
+.mskel--tile { height: 88px; }
+.mskel--row { height: 30px; margin-bottom: 2px; }
+@keyframes mskel-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+.mreveal { display: grid; }
+.mreveal > * { grid-area: 1 / 1; }
+.mreveal__skel.is-leaving { animation: mreveal-out 400ms var(--m-soft) forwards; pointer-events: none; }
+.mreveal__in.is-new { animation: mreveal-in 400ms var(--m-soft) backwards; }
+@keyframes mreveal-out { to { opacity: 0; filter: blur(2px); } }
+@keyframes mreveal-in { from { opacity: 0; filter: blur(2px); } }
+
+/* ------------------------------------------------- press feedback, buttons */
+.mpress { transition: background 0.15s, color 0.15s, transform 0.15s var(--m-out); }
+.mpress:active:not(:disabled) { transform: scale(0.96); }
+
+/* The timeline's cutting buttons: the open one keeps its tint, which fades
+   rather than snaps. */
+.ed3__tlbtn.is-on { box-shadow: inset 0 0 0 1px rgba(138, 180, 248, 0.25); }
+.ed3__tlbtn svg { transition: transform 0.2s var(--m-out); }
+.ed3__tlbtn:hover:not(:disabled) svg { transform: scale(1.08); }

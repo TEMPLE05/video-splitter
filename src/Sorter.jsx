@@ -1,3 +1,4 @@
+import { NumberPop } from './motion.jsx'
 import { useEffect, useRef, useState } from 'react'
 import Player from './Player.jsx'
 import { Back, Check, Close, Download, Folder, Grid, Help, Phone, Plus, Skip, Undo } from './icons.jsx'
@@ -458,8 +459,8 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
         </div>
         <div className="topchrome__right">
           <span className="left-count">
-            <strong>{sorted}</strong> sorted<span className="dot">·</span>
-            <strong>{queue.length}</strong> left
+            <strong><NumberPop value={sorted} /></strong> sorted<span className="dot">·</span>
+            <strong><NumberPop value={queue.length} /></strong> left
           </span>
           <button className="ctl" onClick={undoLast} disabled={!state.canUndo || busy}
             title="Undo the last file (U)" aria-label="Undo">

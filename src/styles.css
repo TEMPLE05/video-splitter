@@ -2431,6 +2431,8 @@ kbd {
 .ed3__crumb { flex: none; color: var(--faint); font-size: 12px; }
 .ed3__state { display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11px; }
 .ed3__state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #81c995; }
+/* Saved shows a tick instead of the dot. */
+.ed3__state.is-saved::before { display: none; }
 .ed3__state.is-saving::before { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
 .ed3__state.is-error { color: var(--bad); }
 .ed3__state.is-error::before { background: var(--bad); }
@@ -2507,7 +2509,7 @@ kbd {
 /* The track timeline. */
 .ed3__tl { display: flex; flex: none; flex-direction: column; border-top: 1px solid var(--edge); background: #050506; }
 .ed3__tlbar { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 8px; border-bottom: 1px solid var(--edge); }
-.ed3__tlbtn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 0; border-radius: 7px; background: none; color: var(--dim); font: inherit; font-size: 12px; cursor: pointer; }
+.ed3__tlbtn { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 0; border-radius: 6px; background: none; color: var(--dim); font: inherit; font-size: 11.5px; line-height: 1.2; cursor: pointer; }
 .ed3__tlbtn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); color: var(--text); }
 .ed3__tlbtn:disabled { opacity: 0.35; cursor: default; }
 .ed3__tlzoom { display: flex; align-items: center; gap: 4px; margin-left: auto; }

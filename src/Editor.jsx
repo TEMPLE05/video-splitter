@@ -19,6 +19,7 @@ import { addStrokes, fitStrokes, isBlur, markSpot, newBlur, placeAt, removeSpot,
 import { AudioSheet, CaptionsSheet, ClipSheet, ExportSheet, LooksSheet, MediaSheet } from './editor/sheets.jsx'
 import usePlayback from './editor/usePlayback.js'
 import Thumb from './Thumb.jsx'
+import { Dropdown, Reveal, SlidingTabs, Skeleton, SuccessCheck } from './motion.jsx'
 import { GRADES } from './editor/grade.js'
 import {
   formatClock, imagePiece, initial, insertAfter, isImage, lengthOf, offsets as offsetsOf, parseClock, removePiece, speedsOf, splitAt,
@@ -1378,6 +1379,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
           <div className="ed3__name">
             <span className="ed3__line"><b title={video.name}>{video.name}</b><span className="ed3__crumb">{bucket.name}</span></span>
             <span className={'ed3__state is-' + saveState} title={savedAt ? 'Last saved ' + new Date(savedAt).toLocaleString() : ''}>
+              {saveState === 'saved' ? <SuccessCheck key={String(savedAt)} size={11} rise={6} /> : null}
               {saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Not saved: is Video Splitter still running?' : 'Saved'}
             </span>
           </div>
@@ -1414,14 +1416,14 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
                 <Tool icon={<Film />} label="Other folders" desc="A clip from anywhere" onClick={() => { pb.pause(); setSheet('clip-pick') }} disabled={!hist} />
               </div>
               <p className="ed3__libhead"><span>Clips in {bucket.name}</span><span>Click to add</span></p>
-              <div className="ed3__clips">
-                {libClips === null ? <p className="ed3__note">Loading…</p> : libClips.length === 0 ? <p className="ed3__note">No other clips here.</p> : libClips.slice(0, 60).map((v) => (
+              <Reveal className="ed3__clips" ready={libClips !== null} skeleton={[0, 1, 2, 3, 4, 5].map((k) => <Skeleton key={k} tile />)}>
+                {libClips === null ? null : libClips.length === 0 ? <p className="ed3__note">No other clips here.</p> : libClips.slice(0, 60).map((v) => (
                   <button key={v.id} className="ed3__clip" onClick={() => { pb.pause(); addClip(v).catch((err) => flash(err.message)) }} title={'Add ' + v.name + ' after the chosen piece'} disabled={!hist}>
                     <Thumb src={thumbUrl(v.id)} className="ed3__clipimg" />
                     <span className="ed3__clipname">{v.name}</span>
                   </button>
                 ))}
-              </div>
+              </Reveal>
               {(mediaLib.image || []).length ? (
                 <>
                   <p className="ed3__libhead"><span>Pictures</span><span>3 s each</span></p>
@@ -1443,15 +1445,15 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
                 <Tool icon={<Music />} label="Add sound" desc="Song, voice-over, effect" onClick={() => { pb.pause(); afterSound.current = null; setSheet('audio-pick') }} disabled={!hist} />
               </div>
               <p className="ed3__libhead"><span>Sounds in {bucket.name}</span><span>Click to add</span></p>
-              <div className="ed3__sounds">
-                {mediaLib.audio === undefined ? <p className="ed3__note">Loading…</p> : !mediaLib.audio.length ? (
+              <Reveal className="ed3__sounds" ready={mediaLib.audio !== undefined} skeleton={[0, 1, 2].map((k) => <Skeleton key={k} row />)}>
+                {mediaLib.audio === undefined ? null : !mediaLib.audio.length ? (
                   <p className="ed3__note">None yet. Drop a sound file onto the page, or use Add sound.</p>
                 ) : mediaLib.audio.slice(0, 100).map((m) => (
                   <button key={m.id} className="ed3__sound" onClick={() => addSong(m)} title={'Add ' + m.name + ' at the playhead'} disabled={!hist}>
                     <Music size={16} /><span>{m.name}</span>
                   </button>
                 ))}
-              </div>
+              </Reveal>
             </>
           ) : null}
           {group === 'text' ? (
@@ -1589,11 +1591,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
                 </section>
               ) : (
                 <>
-                  <div className="insp__tabs" role="tablist">
-                    {[['basic', 'Basic'], ['speed', 'Speed']].map(([k, l]) => (
-                      <button key={k} role="tab" aria-selected={pieceTab === k} className={'insp__tab' + (pieceTab === k ? ' is-on' : '')} onClick={() => setPieceTab(k)}>{l}</button>
-                    ))}
-                  </div>
+                  <SlidingTabs className="insp__tabs" tabClass="insp__tab" tabs={[['basic', 'Basic'], ['speed', 'Speed']]} value={pieceTab} onChange={setPieceTab} />
                   {pieceTab === 'basic' ? (
                     <section className={'insp__sec' + (hot === 'punch' ? ' is-hot' : '')}>
                       <header className="insp__head"><span>Punch in</span><button className="insp__reset" onClick={() => setZoomOf(1)} disabled={!selected.zoom}>Reset</button></header>
@@ -1698,17 +1696,17 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
               </div>
             )
           })()}
-          {panel === 'at' ? (
+          <Dropdown inline open={panel === 'at'} origin="bottom-left">
             <TypedSplit total={total} onSubmit={splitAtTyped} onClose={() => setPanel(null)} />
-          ) : null}
-          {panel === 'parts' ? (
+          </Dropdown>
+          <Dropdown inline open={panel === 'parts'} origin="bottom-left">
             <PartsSplit
               replacing={pieces.length > 1}
               total={pieces.length > 1 ? duration : total}
               onSubmit={splitIntoParts}
               onClose={() => setPanel(null)}
             />
-          ) : null}
+          </Dropdown>
           {panel === 'crop' ? (
             <div className="ed__panel">
               <span className="ed__panel-label">Crop</span>
@@ -1784,7 +1782,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
               onClose={() => { setPanel(null); setSelectedJoin(null) }}
             />
           ) : null}
-          {panel === 'quiet' ? (
+          <Dropdown inline open={panel === 'quiet'} origin="bottom-left">
             <QuietPanel
               found={quietFound}
               gap={quietGap}
@@ -1792,7 +1790,7 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
               onCut={cutQuietParts}
               onClose={() => setPanel(null)}
             />
-          ) : null}
+          </Dropdown>
           {panel === 'sound' && selectedSound ? (
             <SoundPanel
               key={selectedSound.id}
@@ -1814,15 +1812,15 @@ export default function Editor ({ video: clip, project, bucket, onBack }) {
 
       <div className="ed3__tl">
       <div className="ed3__tlbar">
-        <button className="ed3__tlbtn" onClick={split} disabled={!hist} title="Split at the playhead (S)"><Scissors size={16} /> Split</button>
-        <button className="ed3__tlbtn" onClick={deleteSelected} disabled={!selected || pieces.length < 2} title="Delete the chosen piece (Del)"><Trash size={16} /> Delete</button>
+        <button className="ed3__tlbtn mpress" onClick={split} disabled={!hist} title="Split at the playhead (S)"><Scissors size={14} /> Split</button>
+        <button className="ed3__tlbtn mpress" onClick={deleteSelected} disabled={!selected || pieces.length < 2} title="Delete the chosen piece (Del)"><Trash size={14} /> Delete</button>
         <span className="ed3__tlsep" />
-        <button className={'ed3__tlbtn' + (panel === 'at' ? ' is-on' : '')} onClick={() => togglePanel('at')} disabled={!hist} title="Split at a time you type"><Timer size={16} /> Split at…</button>
-        <button className={'ed3__tlbtn' + (panel === 'parts' ? ' is-on' : '')} onClick={() => togglePanel('parts')} disabled={!hist || Boolean(project)} title={project ? 'Cuts one clip into equal parts; not for projects' : 'Cut into equal parts, each saved as its own file'}><Grid size={16} /> Into parts</button>
-        <button className={'ed3__tlbtn' + (panel === 'quiet' ? ' is-on' : '')} onClick={() => { pb.pause(); togglePanel('quiet') }} disabled={!hist || !clipsHaveSound} title="Cut out the pauses when someone is talking"><Minus size={16} /> Cut pauses</button>
+        <button className={'ed3__tlbtn mpress' + (panel === 'at' ? ' is-on' : '')} onClick={() => togglePanel('at')} disabled={!hist} title="Split at a time you type"><Timer size={14} /> Split at…</button>
+        <button className={'ed3__tlbtn mpress' + (panel === 'parts' ? ' is-on' : '')} onClick={() => togglePanel('parts')} disabled={!hist || Boolean(project)} title={project ? 'Cuts one clip into equal parts; not for projects' : 'Cut into equal parts, each saved as its own file'}><Grid size={14} /> Into parts</button>
+        <button className={'ed3__tlbtn mpress' + (panel === 'quiet' ? ' is-on' : '')} onClick={() => { pb.pause(); togglePanel('quiet') }} disabled={!hist || !clipsHaveSound} title="Cut out the pauses when someone is talking"><Minus size={14} /> Cut pauses</button>
         <span className="ed3__tlsep" />
-        <button className={'ed3__tlbtn' + (selected && pieceTab === 'speed' && !sideBusy ? ' is-on' : '')} onClick={() => showPiece('speed')} disabled={!hist} title="Speed of the chosen piece, or the one at the playhead"><Speed size={16} /> Speed</button>
-        <button className={'ed3__tlbtn' + (selected && pieceTab === 'basic' && hot === 'punch' ? ' is-on' : '')} onClick={() => showPiece('basic', 'punch')} disabled={!hist} title="Zoom the chosen piece in a little, so a jump cut looks meant"><Plus size={16} /> Punch in</button>
+        <button className={'ed3__tlbtn mpress' + (selected && pieceTab === 'speed' && !sideBusy ? ' is-on' : '')} onClick={() => showPiece('speed')} disabled={!hist} title="Speed of the chosen piece, or the one at the playhead"><Speed size={14} /> Speed</button>
+        <button className={'ed3__tlbtn mpress' + (selected && pieceTab === 'basic' && hot === 'punch' ? ' is-on' : '')} onClick={() => showPiece('basic', 'punch')} disabled={!hist} title="Zoom the chosen piece in a little, so a jump cut looks meant"><Plus size={14} /> Punch in</button>
         <span className="ed3__tlzoom">
           <button className="ctl" onClick={() => zoomBy(1 / 1.5)} disabled={pps <= fitPps + 1e-9} title="Zoom out (−)" aria-label="Zoom out"><Minus size={16} /></button>
           <input
