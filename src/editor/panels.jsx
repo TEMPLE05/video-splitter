@@ -6,6 +6,7 @@ import { CAPTION_PRESETS, COLORS, CUSTOM_FONTS, FONTS, IN_ANIMS, LOOP_ANIMS, OUT
 import { loadFont } from './fonts.js'
 import { uploadFont } from '../api.js'
 import { BLUR_SHAPES } from './blur.js'
+import { NumberPop, SlidingTabs } from '../motion.jsx'
 
 export function Tool ({ icon, label, hint, desc, on, title, ...rest }) {
   return (
@@ -247,16 +248,12 @@ export function TextPanel ({ item, fresh, captions, total, onChange, onStyleAll,
         <button className="ed__ghost ed__ghost--bad" onClick={onDelete}>Delete</button>
         <button className="ed__go" onClick={onClose}>Done</button>
       </div>
-      <div className="ed__tabs" role="tablist">
-        {[...(item.caption && onCaptionLook ? [['ready', 'Ready-made']] : []), ['font', 'Font'], ['style', 'Style'], ['anim', 'Animation'], ['colour', 'Colour']].map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={'ed__tab' + (tab === k ? ' is-on' : '')} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
+      <SlidingTabs className="ed__tabs" tabClass="ed__tab" value={tab} onChange={setTab}
+        tabs={[...(item.caption && onCaptionLook ? [['ready', 'Ready-made']] : []), ['font', 'Font'], ['style', 'Style'], ['anim', 'Animation'], ['colour', 'Colour']]}>
         <span className="ed__grow" />
         {item.caption && captions > 1 ? <button className="textbtn" onClick={onStyleAll}>Use this look for all {captions} captions</button> : null}
         {item.caption && onRemoveCaptions ? <button className="textbtn textbtn--bad" onClick={onRemoveCaptions} title="Removes every caption, to start again. Ctrl+Z brings them back.">Remove all captions</button> : null}
-      </div>
+      </SlidingTabs>
       {tab === 'ready' && item.caption && onCaptionLook ? (
         <div className="ed__textrow">
           {CAPTION_PRESETS.map((pr) => (
@@ -368,7 +365,7 @@ export function QuietPanel ({ found, gap, onGap, onCut, onClose }) {
         ))}
       </div>
       <p className="ed__panel-hint">
-        {found === null ? 'Looking at the sound…' : found.count ? `Found ${found.count} ${found.count === 1 ? 'pause' : 'pauses'}, ${found.seconds.toFixed(1)} s in all. A little is kept either side so no word is clipped; captions move with the cuts; Ctrl+Z puts it all back.` : 'No pauses that long were found.'}
+        {found === null ? 'Looking at the sound…' : found.count ? <>Found <NumberPop value={found.count} /> {found.count === 1 ? 'pause' : 'pauses'}, <NumberPop value={found.seconds.toFixed(1)} /> s in all. A little is kept either side so no word is clipped; captions move with the cuts; Ctrl+Z puts it all back.</> : 'No pauses that long were found.'}
       </p>
       <div className="ed__textrow">
         <button className="ed__go" onClick={onCut} disabled={!found || !found.count}>Cut them</button>

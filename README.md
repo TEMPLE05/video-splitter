@@ -200,6 +200,20 @@ buckets that match. The arrow keys choose between them and `Enter` files.
 Videos start muted, because browsers block autoplay with sound until you
 interact with the page. Press `M` once and sound stays on.
 
+### Small touches of motion
+
+The app moves a little, never much. The counts at the top (**sorted** and
+**left**) change only the digits that changed, the last digit first. Tab rows
+have one pill that slides to the tab you pick, switches slide with a tiny
+bounce, and a finished export draws a tick. When something goes wrong, the
+message nudges sideways once. While a list of clips or sounds in the editor is
+still loading, grey blocks pulse in its place and then fade into the real
+thing. The Split at, Into parts and Cut pauses boxes grow from the timeline
+and fade away when you close them.
+
+If Windows has **Show animations** turned off, all of this stops and
+everything simply appears.
+
 ### Duplicates
 
 When the video on screen is already in a bucket, under any name (a "(2)" or
