@@ -223,6 +223,22 @@ filed twice. Skip it with S, or press Recycle this copy to send this one to
 the Recycle Bin. It matches files that are identical; copies that differ
 are caught as look-alikes, below.
 
+The same goes for a copy still waiting to be sorted: the note says **Also
+waiting to be sorted as** the other name. Only the extra copy (the one called
+"(2)" or "copy") offers Recycle this copy, so the pair never both go.
+
+When a phone sends everything again, the pile fills with exact copies. A small
+banner then says how many waiting videos are exact copies of videos you
+already have. **Recycle the extra copies** sends only those to the Recycle
+Bin, keeping one of each: the one in a bucket if there is one, otherwise the
+one with the plain name. Nothing goes until you press it, and it only ever
+takes files that are identical byte for byte.
+
+The check is quick on a big folder: the app keeps a list of every video's
+size, and only reads files of exactly the same size as the one on screen.
+Skipping past a clip drops its check, so the note for the clip you stop on
+shows straight away.
+
 ### Look-alikes
 
 The same video often gets saved more than once in ways that make the files

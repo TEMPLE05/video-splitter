@@ -530,6 +530,35 @@ kbd {
 .dupe__btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .dupe__btn kbd { min-width: 18px; height: 18px; padding: 0 5px; font-size: 10.5px; }
 .dupe__btn--bin:hover:not(:disabled) { background: rgba(242, 139, 130, 0.22); border-color: rgba(242, 139, 130, 0.5); }
+/* Waiting videos that are exact copies of ones already kept: a small banner
+   under the note, offering to recycle the extras in one go. */
+.cleanup {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  min-height: 42px;
+  padding: 6px 7px 6px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--smoke);
+  box-shadow: var(--lift);
+  color: var(--dim);
+  font-size: 12.5px;
+  transform: translateX(-50%);
+  animation: cleanup-in 0.22s var(--ease);
+}
+@keyframes cleanup-in {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.cleanup.is-low { top: 108px; }
+.cleanup > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cleanup > span:only-child { padding-right: 9px; }
 .bubblewrap.is-twin > .bubble { border-color: rgba(255, 193, 77, 0.6); box-shadow: var(--lift), 0 0 0 1px rgba(255, 193, 77, 0.25); }
 .bubblewrap.is-twin > .bubble .bubble__name::after { content: ' · has it'; color: #ffc14d; font-weight: 400; }
 .toast svg { color: var(--accent); flex: none; }

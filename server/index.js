@@ -323,6 +323,12 @@ const dupes = mountDupes(app, {
   getConfig: () => config,
   VIDEO_EXT
 })
+// Anything the app does to files (filing, undo, recycling, moving, a phone
+// sending videos) means the copy check looks at the folders again first.
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.path.startsWith('/api/')) res.on('finish', () => dupes.changed())
+  next()
+})
 
 // New videos arriving in the folder (LocalSend, a cable, a copy) join the
 // queue while the app is open: see server/arrivals.js.
