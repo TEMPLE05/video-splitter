@@ -393,12 +393,17 @@ pauses, `M` turns the sound on or off and `R` starts the clip again. The clip's
 name and where you are ("3 of 12 · Travel") sit at the top left, and
 everything fades when the pointer rests.
 
-The round button in the bottom corner opens into two: **Close**, back to the
-folder, and **Edit this clip**, which opens the clip on screen in the editor.
-If you press neither it folds away again after three seconds. `Esc` also
-closes, and you land back in the folder where you were. There is no filing or
-moving here; the sorter is for that. A clip the browser cannot play gets a
-playable copy made first, as in the sorter and the editor.
+In the bottom corner sits one small scissors. Rest the pointer on it, or tap
+it, and a second button slides out beside it: the **auto-advance** switch.
+On (a list icon), the next clip plays when one ends; off (a repeat icon), the
+clip on screen keeps repeating, as in the sorter. The app remembers your
+choice. While the two are apart, the scissors opens the clip on screen in the
+editor. Leave them alone for a few seconds, or move the pointer away, and
+they join back into the scissors.
+
+`Esc` leaves viewing mode, and you land back in the folder where you were.
+There is no filing or moving here; the sorter is for that. A clip the browser
+cannot play gets a playable copy made first, as in the sorter and the editor.
 
 Thumbnails are small images made once per clip and kept in a `.cache` folder
 next to the app, never inside your own folders. The first visit to a folder
