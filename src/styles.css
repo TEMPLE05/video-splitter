@@ -2670,11 +2670,54 @@ kbd {
   .viewer__icons > * { transition: opacity 0.12s !important; translate: none; scale: none; filter: none; }
 }
 
-/* "Watch" in a folder's header, for its first two weeks. Smoky like the
-   sorter's buttons, with a soft glow so it gets noticed without a pop-up. */
-.watchbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 10px; border: 1px solid var(--edge); border-radius: 999px; background: var(--smoke); box-shadow: var(--lift); color: var(--text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; animation: watch-glow 2.4s ease-in-out infinite; transition: background 0.16s; }
-.watchbtn:hover { background: var(--smoke-hi); }
+/* The viewing-mode hint in a folder's header, for its first two weeks: one
+   small smoky button with a soft glow, so it gets noticed without a pop-up,
+   that opens a little card under it. */
+.whint { position: relative; }
+.whint__btn { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: var(--smoke); box-shadow: var(--lift); color: var(--text); cursor: pointer; animation: watch-glow 2.4s ease-in-out infinite; transition: background 0.16s; }
+.whint__btn:hover,
+.whint__btn[aria-expanded="true"] { background: var(--smoke-hi); }
 @keyframes watch-glow { 50% { box-shadow: 0 0 0 4px rgba(138, 180, 248, 0.28), var(--lift); } }
+
+/* The card grows very slightly out of the button's corner, and leaves a
+   touch smaller and faster than it came. */
+.whint__card { position: absolute; top: 44px; right: 0; z-index: 9; width: 250px; padding: 10px; border: 1px solid var(--edge); border-radius: 16px; background: rgba(14, 14, 16, 0.98); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: var(--lift); transform-origin: top right; animation: whint-in 250ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.whint__card.is-leaving { animation: whint-out 150ms cubic-bezier(0.22, 1, 0.36, 1) both; pointer-events: none; }
+@keyframes whint-in { from { opacity: 0; transform: scale(0.97); } }
+@keyframes whint-out { to { opacity: 0; transform: scale(0.99); } }
+.whint__text { margin: 9px 2px 10px; color: var(--dim); font-size: 12.5px; line-height: 1.45; }
+.whint__try { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent); color: #06203f; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.whint__try:hover { background: #a6c8fa; }
+
+/* The little picture: six clips, a tap on one, and it grows to full. One
+   four-second loop. */
+.whint__mini { position: relative; height: 92px; overflow: hidden; border-radius: 10px; background: #050506; }
+.whint__mini i { position: absolute; width: 24px; height: 36px; border-radius: 4px; animation: whint-dim 4s ease-in-out infinite; }
+.whint__mini i:nth-child(1) { left: 12px; top: 8px; background: linear-gradient(135deg, #ff7e5f, #6a3093); }
+.whint__mini i:nth-child(2) { left: 42px; top: 8px; background: linear-gradient(135deg, #43cea2, #185a9d); }
+.whint__mini i:nth-child(3) { left: 72px; top: 8px; background: linear-gradient(135deg, #f7971e, #b92b27); }
+.whint__mini i:nth-child(4) { left: 12px; top: 48px; background: linear-gradient(135deg, #8e2de2, #ff6a00); }
+.whint__mini i:nth-child(5) { left: 42px; top: 48px; background: linear-gradient(135deg, #00c9ff, #f56217); }
+.whint__mini i:nth-child(6) { left: 72px; top: 48px; background: linear-gradient(135deg, #fc466b, #3f5efb); }
+.whint__tap { position: absolute; left: 79px; top: 21px; width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.9); box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.22); opacity: 0; animation: whint-tap 4s ease infinite; }
+.whint__screen { position: absolute; top: 6px; right: 8px; bottom: 6px; left: 110px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 8px; background: #000; }
+.whint__big { position: absolute; top: 8px; left: 146px; width: 46px; height: 76px; border-radius: 5px; background: linear-gradient(135deg, #f7971e, #b92b27); transform-origin: left center; opacity: 0; animation: whint-grow 4s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+@keyframes whint-tap { 0%, 14% { opacity: 0; transform: scale(1.5); } 24% { opacity: 1; transform: scale(1); } 32% { transform: scale(0.75); } 42%, 100% { opacity: 0; transform: scale(0.75); } }
+@keyframes whint-grow { 0%, 30% { opacity: 0; transform: translateX(-74px) scale(0.45); } 48%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@keyframes whint-dim { 0%, 30% { opacity: 1; } 46%, 86% { opacity: 0.35; } 100% { opacity: 1; } }
+
+/* No movement wanted: the picture stands still at its last frame (the clip
+   full size) and the card only fades. */
+@media (prefers-reduced-motion: reduce) {
+  .whint__btn { animation: none !important; box-shadow: 0 0 0 3px rgba(138, 180, 248, 0.28), var(--lift); }
+  .whint__mini i { animation: none !important; opacity: 0.35; }
+  .whint__tap { animation: none !important; }
+  .whint__big { animation: none !important; opacity: 1; transform: none; }
+  .whint__card { animation: whint-fade 150ms ease both !important; }
+  .whint__card.is-leaving { animation: whint-fade-out 150ms ease both !important; }
+}
+@keyframes whint-fade { from { opacity: 0; } }
+@keyframes whint-fade-out { to { opacity: 0; } }
 
 /* ------------------------------------------- opening and closing motion */
 
