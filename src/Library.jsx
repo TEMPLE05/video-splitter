@@ -3,8 +3,9 @@ import ConfirmRemove from './ConfirmRemove.jsx'
 import Compare, { LookalikesSheet } from './Compare.jsx'
 import Thumb from './Thumb.jsx'
 import Viewer from './Viewer.jsx'
+import WatchHint from './WatchHint.jsx'
 import { ConfirmDeleteProject, NewProjectCard, NewProjectSheet, ProjectCard } from './Projects.jsx'
-import { Back, Check, Close, Folder, More, Music, Play, Scissors, Trash } from './icons.jsx'
+import { Back, Check, Close, Folder, More, Music, Scissors, Trash } from './icons.jsx'
 import {
   getProject, getState, keepBoth, listBucket, listProjects, moveClips, pullBucketAudio, thumbUrl, tidyInfo, tidyRun, tidyUndo, trashClips, videoUrl
 } from './api.js'
@@ -19,7 +20,7 @@ function formatSize (bytes) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-// The Watch button in a folder's header is there to be found, not to stay:
+// The viewing-mode hint in a folder's header is there to be found, not to stay:
 // it shows for two weeks from the first time you see it, then goes for good.
 const WATCH_KEY = 'vs.watchFirstSeen'
 const WATCH_DAYS = 14
@@ -668,9 +669,7 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
                 {data.audio > 0 ? <><span className="dot">·</span><strong>{data.audio}</strong> audio</> : null}
               </span>
               {watchDue && data.videos.length > 0 ? (
-                <button className="watchbtn" onClick={() => setViewing(0)} title="Watch this folder full screen, one clip after another">
-                  <Play size={16} /> Watch
-                </button>
+                <WatchHint onTry={() => setViewing(0)} />
               ) : null}
               {data.videos.length > 0 ? (
                 <div className="menuwrap">

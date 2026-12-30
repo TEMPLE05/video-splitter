@@ -191,3 +191,6 @@ export const ChevronRight = (p) => <Svg {...p}><path d="M10 6L8.59 7.41 13.17 12
 export const PlayNext = (p) => <Svg {...p}><path d="M19 9H2v2h17V9zm0-4H2v2h17V5zM2 15h13v-2H2v2zm15-2v6l5-3-5-3z" /></Svg>
 
 export const RepeatOne = (p) => <Svg {...p}><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z" /></Svg>
+
+// The Watch hint in a folder's top bar: a play button inside a frame.
+export const Watch = (p) => <Svg {...p}><path d="M10 8v8l5-4-5-4zm9-5H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z" /></Svg>

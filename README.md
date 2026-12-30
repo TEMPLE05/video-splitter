@@ -384,9 +384,12 @@ worked on carry an **Edited** badge.
 
 Viewing mode plays a folder the way the sorter does: full screen, one clip
 after another, the next one starting when a clip ends. Click any clip to start
-there. For the first two weeks a **Watch** button in the folder's top bar
-starts it from the first clip; after that it goes away, and clicking a clip
-does the same.
+there. For the first two weeks a small glowing button in the folder's top
+bar explains it: rest the pointer on it, or tap it, and a little card shows
+how it works, with a **Try it** button that starts from the first clip. The
+card folds away a few seconds after the pointer leaves, or with `Esc` or a
+click anywhere else. After two weeks the button goes for good; clicking a
+clip is always the way in.
 
 `←` and `→`, or the small arrows at the sides, move between clips. `Space`
 pauses, `M` turns the sound on or off and `R` starts the clip again. The clip's
