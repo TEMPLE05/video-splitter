@@ -153,6 +153,24 @@ function FolderTile ({ bucket, onOpen, onRemove }) {
   )
 }
 
+// How long something takes to fade away before it is removed (ms). Matches
+// the closing motion in styles.css.
+const CLOSE_MS = 150
+
+/**
+ * Keeps something on screen a moment after it is closed, so it can fade out
+ * rather than vanish. `leaving` is true during that moment.
+ */
+function usePresence (shown) {
+  const [kept, setKept] = useState(shown)
+  useEffect(() => {
+    if (shown) { setKept(true); return }
+    const t = setTimeout(() => setKept(false), CLOSE_MS)
+    return () => clearTimeout(t)
+  }, [shown])
+  return { mounted: shown || kept, leaving: !shown && kept }
+}
+
 function useEscape (onClose, busy) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); onClose() } }
@@ -279,10 +297,10 @@ function ConfirmTrash ({ clips, onDone, onCancel }) {
 }
 
 /** Moves clips to another bucket, or back to the main folder to be sorted again. */
-function MoveSheet ({ clips, buckets, here, onDone, onCancel }) {
+function MoveSheet ({ clips, buckets, here, onDone, onCancel, leaving }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  useEscape(onCancel, busy)
+  useEscape(onCancel, busy || leaving)
 
   async function go (bucketId, label) {
     setBusy(true)
@@ -297,8 +315,8 @@ function MoveSheet ({ clips, buckets, here, onDone, onCancel }) {
   }
 
   return (
-    <div className="sheetwrap" onClick={() => !busy && onCancel()}>
-      <div className="sheet sheet--wide" onClick={(e) => e.stopPropagation()}>
+    <div className={'sheetwrap pop-wrap' + (leaving ? ' is-leaving' : '')} onClick={() => !busy && !leaving && onCancel()}>
+      <div className={'sheet sheet--wide pop' + (leaving ? ' is-leaving' : '')} onClick={(e) => e.stopPropagation()}>
         <h2 className="sheet__title">Move {plural(clips.length, 'clip')} to…</h2>
         <div className="movelist">
           {buckets.filter((b) => b.id !== here).map((b) => (
@@ -434,6 +452,16 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
   const videos = data ? data.videos : []
   const picked = videos.filter((v) => selected.has(v.id))
   const selecting = selectMode || picked.length > 0
+
+  // The selection bar, the ⋯ menu and the Move list fade out before they go.
+  // What they showed is kept, so nothing changes under them as they fade.
+  const selBar = usePresence(selecting)
+  const moreMenu = usePresence(menu)
+  const moveList = usePresence(sheet === 'move')
+  const shownCount = useRef(0)
+  const moving = useRef([])
+  if (selecting) shownCount.current = picked.length
+  if (sheet === 'move') moving.current = picked
   const clearSelection = () => { setSelected(new Set()); setSelectMode(false) }
 
   function goInto (id) {
@@ -585,12 +613,12 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
     return (
       <div className="library">
         <header className="libbar">
-          {selecting ? (
-            <div className="libbar__left">
-              <button className="ctl" onClick={clearSelection} title="Stop selecting (Esc)" aria-label="Stop selecting">
+          {selBar.mounted ? (
+            <div className={'libbar__left pop pop--left' + (selBar.leaving ? ' is-leaving' : '')}>
+              <button className="ctl" onClick={clearSelection} disabled={selBar.leaving} title="Stop selecting (Esc)" aria-label="Stop selecting">
                 <Close size={18} />
               </button>
-              <h1 className="libbar__title">{picked.length ? `${picked.length} selected` : 'Select clips'}</h1>
+              <h1 className="libbar__title">{shownCount.current ? `${shownCount.current} selected` : 'Select clips'}</h1>
             </div>
           ) : (
             <div className="libbar__left">
@@ -604,9 +632,13 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
               </nav>
             </div>
           )}
-          {data && selecting ? (
-            <div className="libbar__right selbar">
-              <button className="textbtn" onClick={() => setSelected(new Set(videos.map((v) => v.id)))} disabled={picked.length === videos.length}>Select all</button>
+          {data && selBar.mounted ? (
+            <div className={'libbar__right selbar pop pop--right' + (selBar.leaving ? ' is-leaving' : '')}>
+              <button className="textbtn" onClick={() => setSelected(new Set(videos.map((v) => v.id)))} disabled={selBar.leaving || picked.length === videos.length}>Select all</button>
+              {/* Editing is one clip at a time, so Edit shows only for one. */}
+              {picked.length === 1 ? (
+                <button className="ctl" onClick={() => openClip(picked[0])} title={'Edit ' + picked[0].name} aria-label="Edit"><Scissors size={18} /></button>
+              ) : null}
               <button className="ctl" onClick={() => setSheet('move')} disabled={!picked.length} title="Move to another bucket" aria-label="Move to…"><Folder size={18} /></button>
               <button className="ctl ctl--bad" onClick={() => setSheet('trash')} disabled={!picked.length} title="Move to the Recycle Bin (Delete)" aria-label="Delete"><Trash size={18} /></button>
             </div>
@@ -627,10 +659,10 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
                   <button className="ctl" onClick={() => setMenu((m) => !m)} title="More" aria-label="More" aria-expanded={menu}>
                     <More size={18} />
                   </button>
-                  {menu ? (
+                  {moreMenu.mounted ? (
                     <>
-                      <div className="menu__scrim" onClick={() => setMenu(false)} />
-                      <div className="menu" role="menu">
+                      {menu ? <div className="menu__scrim" onClick={() => setMenu(false)} /> : null}
+                      <div className={'menu pop pop--menu' + (moreMenu.leaving ? ' is-leaving' : '')} role="menu">
                         <button role="menuitem" onClick={() => { setMenu(false); setSelectMode(true) }}>
                           <Check size={16} /> Select clips
                         </button>
@@ -704,9 +736,10 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
             onCancel={async () => { setSheet(null); await refresh() }}
           />
         ) : null}
-        {sheet === 'move' ? (
+        {moveList.mounted ? (
           <MoveSheet
-            clips={picked}
+            leaving={moveList.leaving}
+            clips={moving.current}
             buckets={state.buckets}
             here={openId}
             onCancel={() => setSheet(null)}

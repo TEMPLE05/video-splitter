@@ -2618,3 +2618,22 @@ kbd {
 .watchbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 10px; border: 1px solid var(--edge); border-radius: 999px; background: var(--smoke); box-shadow: var(--lift); color: var(--text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; animation: watch-glow 2.4s ease-in-out infinite; transition: background 0.16s; }
 .watchbtn:hover { background: var(--smoke-hi); }
 @keyframes watch-glow { 50% { box-shadow: 0 0 0 4px rgba(138, 180, 248, 0.28), var(--lift); } }
+
+/* ------------------------------------------- opening and closing motion */
+
+/* Things that appear on demand (the selection bar, the ⋯ menu, the Move
+   list) grow very slightly into place from where they open, and leave
+   faster than they came, a touch smaller and fading. Library.jsx keeps
+   them on screen for the 150ms the closing takes. */
+.pop,
+.menu.pop { animation: pop-in 250ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.pop.is-leaving,
+.menu.pop.is-leaving { animation: pop-out 150ms ease-in both; pointer-events: none; }
+.pop--left { transform-origin: left center; }
+.pop--right { transform-origin: right center; }
+.pop--menu { transform-origin: top right; }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+@keyframes pop-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.99); } }
+/* The dimmed backdrop behind the Move list fades with it. */
+.pop-wrap.is-leaving { animation: pop-fade 150ms ease-in both; pointer-events: none; }
+@keyframes pop-fade { to { opacity: 0; } }
