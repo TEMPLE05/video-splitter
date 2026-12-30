@@ -227,6 +227,14 @@ The same goes for a copy still waiting to be sorted: the note says **Also
 waiting to be sorted as** the other name. Only the extra copy (the one called
 "(2)" or "copy") offers Recycle this copy, so the pair never both go.
 
+These notes come first and come fast. A copy with the same name (once a
+"(2)" or "copy" is ignored) and exactly the same size is recognised from the
+list of files alone, without reading anything, so the note shows the moment
+the clip does; the contents are compared in the background, and again just
+before anything goes to the Recycle Bin. While you watch a clip, the next two
+are checked ahead of time. The look-alike check (Compare) waits until the copy
+check has found nothing, so it never holds up or replaces an exact-copy note.
+
 When a phone sends everything again, the pile fills with exact copies. A small
 banner then says how many waiting videos are exact copies of videos you
 already have. **Recycle the extra copies** sends only those to the Recycle

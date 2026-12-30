@@ -31,6 +31,13 @@ export function extraRank (name) {
   return /(\s*\(\d+\)|[\s_-]+copy(\s*\(?\d+\)?)?)$/i.test(base) ? 1 : 0
 }
 
+/** The name without what saving twice adds (" (2)", " - Copy"), lower case. */
+export function plainName (name) {
+  const ext = path.extname(name)
+  const base = path.basename(name, ext).replace(/(\s*\(\d+\)|[\s_-]+copy(\s*\(?\d+\)?)?)$/i, '')
+  return (base + ext).toLowerCase()
+}
+
 /** Of two identical waiting videos, whether `a` is the one to let go (the other is kept). */
 export function isExtra (a, b) {
   const ra = extraRank(a)
@@ -78,15 +85,23 @@ export function mountDupes (app, { wrap, httpError, resolveInSource, decodeId, e
   async function readFolder (dir, old) {
     const entries = await fsp.readdir(dir, { withFileTypes: true })
     const files = new Map()
+    const fresh = []
     for (const e of entries) {
       if (!e.isFile() || !VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue
       // Only new names are looked at; the rest are known already.
       const had = old && old.files.get(e.name)
-      if (had) { files.set(e.name, had); continue }
-      try {
-        const st = await fsp.stat(path.join(dir, e.name))
-        files.set(e.name, { size: st.size, mtimeMs: st.mtimeMs })
-      } catch { /* gone again */ }
+      if (had) files.set(e.name, had)
+      else fresh.push(e.name)
+    }
+    // New ones a few dozen at a time: the first look after a start takes a
+    // fraction of a second even on a big folder.
+    for (let i = 0; i < fresh.length; i += 48) {
+      await Promise.all(fresh.slice(i, i + 48).map(async (name) => {
+        try {
+          const st = await fsp.stat(path.join(dir, name))
+          files.set(name, { size: st.size, mtimeMs: st.mtimeMs })
+        } catch { /* gone again */ }
+      }))
     }
     return files
   }
@@ -137,6 +152,38 @@ export function mountDupes (app, { wrap, httpError, resolveInSource, decodeId, e
     ? { bucketId: c.bucket.id, bucket: c.bucket.name, name: c.name, id: encodeId(c.bucket.name + '/' + c.name) }
     : { name: c.name, id: encodeId(c.name) }
 
+  /** Every video of this plain name but another size (another copy, re-encoded). */
+  function sameName (plain, size) {
+    const out = []
+    for (const { dir, bucket } of places()) {
+      const f = folders.get(dir)
+      if (!f) continue
+      for (const [name, info] of f.files) {
+        if (info.size !== size && plainName(name) === plain) out.push({ abs: path.join(dir, name), name, bucket })
+      }
+    }
+    return out
+  }
+
+  /**
+   * The quick answer, from the list alone, reading no file: videos with the
+   * same name (once a "(2)" is ignored) and exactly the same size. That is
+   * what a phone sending a video twice, or saving it twice, makes, so it is
+   * shown at once; the contents are compared in the background, and before
+   * anything is recycled.
+   */
+  function byName (abs, size) {
+    const plain = plainName(path.basename(abs))
+    const inBuckets = []
+    const waiting = []
+    for (const c of sameSize(size)) {
+      if (c.abs === abs || plainName(c.name) !== plain) continue
+      if (c.bucket) inBuckets.push(c)
+      else waiting.push(c)
+    }
+    return { inBuckets, waiting, plain }
+  }
+
   /**
    * Every video identical to the file at `abs` (itself excluded): those in
    * buckets, and those waiting in the main folder. Stops early, throwing,
@@ -169,21 +216,41 @@ export function mountDupes (app, { wrap, httpError, resolveInSource, decodeId, e
     return (await findAll(abs)).inBuckets
   }
 
+  // Answers from the list first: a copy by name and size is said at once,
+  // with no file read. Only when there is none are same-size files read to
+  // compare (rare: two different videos seldom share a size to the byte).
+  // ?sure=1 always compares contents (used just before recycling).
   app.get('/api/dupes/:id', wrap(async (req, res) => {
     const rel = decodeId(req.params.id)
     const abs = resolveInSource(rel)
-    if (!fs.existsSync(abs)) throw httpError(404, 'That video is no longer there')
+    let st
+    try { st = await fsp.stat(abs) } catch { throw httpError(404, 'That video is no longer there') }
     // The sorter drops the question when it moves on; then the work stops too.
     const ctl = new AbortController()
     res.on('close', () => { if (!res.writableEnded) ctl.abort() })
-    let found
-    try { found = await findAll(abs, ctl.signal) } catch (err) { if (ctl.signal.aborted) return; throw err }
-    // A copy also waiting to be sorted: only one of the two offers itself to
-    // the Recycle Bin, the "(2)" one, so the pair never both go.
+    // Never wait on a full look at the folders when there is a list already.
+    if (folders.size) refresh().catch(() => {}); else await refresh()
     const mine = path.basename(abs)
     const inPile = path.dirname(abs) === resolveInSource('.')
+    const quick = byName(abs, st.size)
+    let found
+    let sure = true
+    if (req.query.sure !== '1' && (quick.inBuckets.length || quick.waiting.length)) {
+      found = { inBuckets: quick.inBuckets.map(describe), waiting: quick.waiting.map(describe) }
+      sure = false
+      // Compare them in the background, so recycling later is instant.
+      fingerprint(abs, st).catch(() => {})
+      for (const c of [...quick.inBuckets, ...quick.waiting]) fsp.stat(c.abs).then((o) => fingerprint(c.abs, o)).catch(() => {})
+    } else {
+      try { found = await findAll(abs, ctl.signal) } catch (err) { if (ctl.signal.aborted) return; throw err }
+    }
+    // A copy also waiting to be sorted: only one of the two offers itself to
+    // the Recycle Bin, the "(2)" one, so the pair never both go.
     const waiting = found.waiting.map((w) => ({ ...w, thisIsExtra: !inPile || isExtra(mine, w.name) }))
-    res.json({ matches: found.inBuckets, waiting })
+    // The same name at another size: likely another copy, so the look-alike
+    // check is worth starting at once.
+    const named = found.inBuckets.length || waiting.length ? [] : sameName(quick.plain, st.size).map(describe)
+    res.json({ matches: found.inBuckets, waiting, sure, sameName: named })
   }))
 
   /* ----------------------------------------------------- the clean-up */

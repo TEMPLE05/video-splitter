@@ -21,7 +21,7 @@ const json = (method, data) => ({
 export const getState = () => request('/api/state')
 
 /** Videos identical to this one, under any name: in buckets, and waiting to be sorted. */
-export const findDupes = (id, signal) => request('/api/dupes/' + encodeURIComponent(id), { signal })
+export const findDupes = (id, signal, { sure } = {}) => request('/api/dupes/' + encodeURIComponent(id) + (sure ? '?sure=1' : ''), { signal })
 /** Waiting videos that are exact copies of one already kept ({ ready, extras }). */
 export const findExtras = ({ fresh, wait } = {}) => request('/api/dupes-extras?' + (fresh ? 'fresh=1&' : '') + (wait ? 'wait=1' : ''))
 

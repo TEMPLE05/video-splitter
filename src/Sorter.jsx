@@ -100,18 +100,43 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
   // sorted twice, under any name. Moving on drops the question, and the
   // server stops looking, so skipping quickly never leaves a queue of
   // answers for clips already gone ahead of the one on screen.
-  const [dupes, setDupes] = useState({ id: null, matches: [], waiting: [] })
+  //
+  // The next two clips are asked about ahead of time, so when you move on the
+  // note is already known and shows with the clip. A known answer shows at
+  // once and is asked again quietly, since filing can change it (the "(2)" of
+  // a clip just filed is then already in that bucket, not waiting).
+  const [dupes, setDupes] = useState({ id: null, matches: [], waiting: [], sameName: [] })
   const [nudge, setNudge] = useState(0)
+  const known = useRef(new Map()) // id -> answer
+  const asking = useRef(new Map()) // id -> AbortController, for look-aheads
+  const keep = (id, r) => {
+    const a = { id, matches: r.matches || [], waiting: r.waiting || [], sameName: r.sameName || [], sure: r.sure !== false }
+    known.current.set(id, a)
+    if (known.current.size > 200) known.current.delete(known.current.keys().next().value)
+    return a
+  }
   useEffect(() => {
     if (!current) return
     let stale = false
     const id = current.id
+    const had = known.current.get(id)
+    if (had) setDupes(had)
     const ctl = new AbortController()
     findDupes(id, ctl.signal)
-      .then((r) => { if (!stale) setDupes({ id, matches: r.matches || [], waiting: r.waiting || [] }) })
-      .catch(() => { if (!stale) setDupes({ id, matches: [], waiting: [] }) })
+      .then((r) => { if (!stale) setDupes(keep(id, r)) })
+      .catch(() => { if (!stale && !had) setDupes({ id, matches: [], waiting: [], sameName: [] }) })
+    // Look ahead at the next two; drop look-aheads no longer wanted.
+    const ahead = queue.slice(cursor + 1, cursor + 3).map((q) => q.id)
+    for (const [aid, c] of asking.current) if (!ahead.includes(aid)) { c.abort(); asking.current.delete(aid) }
+    for (const aid of ahead) {
+      if (asking.current.has(aid)) continue
+      const c = new AbortController()
+      asking.current.set(aid, c)
+      findDupes(aid, c.signal).then((r) => keep(aid, r)).catch(() => {}).finally(() => { if (asking.current.get(aid) === c) asking.current.delete(aid) })
+    }
     return () => { stale = true; ctl.abort() }
-  }, [current && current.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current && current.id, queue.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { for (const c of asking.current.values()) c.abort() }, [])
   const twins = current && dupes.id === current.id ? dupes.matches : []
   // A copy in a bucket wins; a copy only waiting in the pile is said second.
   const pileTwins = current && dupes.id === current.id && !twins.length ? dupes.waiting : []
@@ -124,12 +149,17 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
   // exact copy this is a guess, so it only says so and offers to compare.
   const [alike, setAlike] = useState({ id: null, matches: [] })
   const [comparing, setComparing] = useState(null)
-  // This one reads the video's frames, which is real work, so it waits until a
-  // clip has been on screen for a moment: filing quickly never leaves a trail
-  // of checks running for clips already gone. Moving on cancels it, and the
-  // server stops reading the frames.
+  // This one reads the video's frames, which is real work, so it sits back:
+  // it starts only once the copy check has answered with nothing (an exact
+  // copy is certain and comes first), and then only after the clip has been
+  // on screen for a moment, so filing quickly never leaves a trail of checks.
+  // A video of the same name at another size is likely another copy, so then
+  // it starts at once. Moving on cancels it, and the server stops too.
+  const copyAnswered = Boolean(current && dupes.id === current.id)
+  const copyFound = copyAnswered && (dupes.matches.length > 0 || dupes.waiting.length > 0)
+  const namedElsewhere = copyAnswered && dupes.sameName.length > 0
   useEffect(() => {
-    if (!current || !state.tools) return
+    if (!current || !state.tools || !copyAnswered || copyFound) return
     let stale = false
     const id = current.id
     const ctl = new AbortController()
@@ -137,9 +167,9 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
       checkLookalikes(id, ctl.signal)
         .then((r) => { if (!stale) setAlike({ id, matches: r.matches || [], me: r.me }) })
         .catch(() => { if (!stale) setAlike({ id, matches: [] }) })
-    }, LOOK_AFTER)
+    }, namedElsewhere ? 0 : LOOK_AFTER)
     return () => { stale = true; clearTimeout(timer); ctl.abort() }
-  }, [current && current.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current && current.id, copyAnswered, copyFound, namedElsewhere]) // eslint-disable-line react-hooks/exhaustive-deps
   // Both checks answer at their own pace. An exact copy shows as soon as it is
   // found (it is certain, and wins over a look-alike); otherwise nothing shows
   // until both have answered, so only one note ever appears.
@@ -234,6 +264,15 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
     if (!current) return
     const item = current
     try {
+      // A copy found by name and size is checked by content before it goes.
+      if (dupes.id === item.id && !dupes.sure) {
+        const r = await findDupes(item.id, undefined, { sure: true })
+        const real = (r.matches || []).length || (r.waiting || []).some((w) => w.thisIsExtra)
+        if (!real) {
+          setDupes(keep(item.id, r))
+          throw new Error('On a closer look this is not an exact copy, so it was kept')
+        }
+      }
       const r = await trashClips([item.id])
       if (!r.trashed.length) throw new Error('Windows would not move it to the Recycle Bin')
       onState((s) => ({ ...s, queue: s.queue.filter((q) => q.id !== item.id) }))
