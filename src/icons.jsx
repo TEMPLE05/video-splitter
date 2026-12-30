@@ -182,3 +182,7 @@ export const Pencil = (p) => (
 export const Layers = (p) => (
   <Svg {...p}><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z" /></Svg>
 )
+
+export const ChevronLeft = (p) => <Svg {...p}><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" /></Svg>
+
+export const ChevronRight = (p) => <Svg {...p}><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" /></Svg>

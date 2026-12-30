@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import ConfirmRemove from './ConfirmRemove.jsx'
 import Compare, { LookalikesSheet } from './Compare.jsx'
 import Thumb from './Thumb.jsx'
+import Viewer from './Viewer.jsx'
 import { ConfirmDeleteProject, NewProjectCard, NewProjectSheet, ProjectCard } from './Projects.jsx'
-import { Back, Check, Close, Folder, More, Music, Scissors, Trash } from './icons.jsx'
+import { Back, Check, Close, Folder, More, Music, Play, Scissors, Trash } from './icons.jsx'
 import {
   getProject, getState, keepBoth, listBucket, listProjects, moveClips, pullBucketAudio, thumbUrl, tidyInfo, tidyRun, tidyUndo, trashClips, videoUrl
 } from './api.js'
@@ -18,6 +19,23 @@ function formatSize (bytes) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
+// The Watch button in a folder's header is there to be found, not to stay:
+// it shows for two weeks from the first time you see it, then goes for good.
+const WATCH_KEY = 'vs.watchFirstSeen'
+const WATCH_DAYS = 14
+function watchButtonDue () {
+  try {
+    let first = Number(localStorage.getItem(WATCH_KEY))
+    if (!first) {
+      first = Date.now()
+      localStorage.setItem(WATCH_KEY, String(first))
+    }
+    return Date.now() - first < WATCH_DAYS * 24 * 60 * 60 * 1000
+  } catch {
+    return false // no storage, so no way to ever hide it again
+  }
+}
+
 /**
  * One clip in a folder.
  *
@@ -29,10 +47,13 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
  * Hovering still plays a preview, but only one video exists at a time, and
  * only after the pointer settles, so sweeping across the grid starts nothing.
  *
+ * A click opens it in viewing mode; the scissors that show on hover open it
+ * in the editor instead.
+ *
  * The round tick in the corner selects it; so does Ctrl-click, and Shift-click
  * selects a run. Once anything is selected, a plain click selects too.
  */
-function Card ({ video, onOpen, selected, selecting, onSelect }) {
+function Card ({ video, onOpen, onEdit, selected, selecting, onSelect, quiet }) {
   const [preview, setPreview] = useState(false)
   const timer = useRef(null)
 
@@ -56,7 +77,7 @@ function Card ({ video, onOpen, selected, selecting, onSelect }) {
         }}
         onMouseEnter={settle}
         onMouseLeave={leave}
-        title={selecting ? 'Select ' + video.name : 'Edit ' + video.name}
+        title={selecting ? 'Select ' + video.name : 'Watch ' + video.name}
       >
         <span className="card__frame">
           <Thumb
@@ -64,7 +85,7 @@ function Card ({ video, onOpen, selected, selecting, onSelect }) {
             src={thumbUrl(video.id)}
             fallback={<span className="card__noplay">{video.ext}</span>}
           />
-          {preview && (video.playable || video.preview) && !selecting ? (
+          {preview && (video.playable || video.preview) && !selecting && !quiet ? (
             <video
               className="card__video"
               src={videoUrl(video.id)}
@@ -76,7 +97,18 @@ function Card ({ video, onOpen, selected, selecting, onSelect }) {
           ) : null}
           {/* Clips you have started editing, so you can find them again. */}
           {video.edited ? <span className="card__edited">Edited</span> : null}
-          {!selecting ? <span className="card__cut"><Scissors size={15} /></span> : null}
+          {/* A span, since a button cannot sit inside the card's button. */}
+          {!selecting ? (
+            <span
+              className="card__cut"
+              role="button"
+              title={'Edit ' + video.name}
+              aria-label={'Edit ' + video.name}
+              onClick={(e) => { e.stopPropagation(); onEdit() }}
+            >
+              <Scissors size={15} />
+            </span>
+          ) : null}
         </span>
         <span className="card__name" title={video.name}>{video.name}</span>
         <span className="card__meta">{formatSize(video.size)}</span>
@@ -390,6 +422,8 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
   const [menu, setMenu] = useState(false)
   const [pair, setPair] = useState(null) // a look-alike pair open in Compare
   const [alikeRound, setAlikeRound] = useState(0)
+  const [viewing, setViewing] = useState(null) // the clip viewing mode opened at
+  const [watchDue, setWatchDue] = useState(false)
   const lastPick = useRef(null)
 
   const scroller = useRef(null)
@@ -489,6 +523,12 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
     tidyInfo().then(setTidy).catch(() => setTidy(null))
   }, [openId, state.sourceDir])
 
+  // Seen once a folder with clips in it is on screen, not before.
+  const hasClips = Boolean(data && data.videos.length)
+  useEffect(() => {
+    if (hasClips) setWatchDue(watchButtonDue())
+  }, [hasClips])
+
   // Put the scroll position back once the cards it refers to exist.
   useLayoutEffect(() => {
     if (!data || !scroller.current) return
@@ -500,7 +540,7 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
 
   useEffect(() => {
     function onKey (event) {
-      if (removing || sheet || dropProject) return
+      if (removing || sheet || dropProject || viewing !== null) return
       if (menu && event.key === 'Escape') { setMenu(false); return }
       const tag = event.target.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
@@ -577,6 +617,11 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
                 {data.edits > 0 ? <><span className="dot">·</span><strong>{data.edits}</strong> exported</> : null}
                 {data.audio > 0 ? <><span className="dot">·</span><strong>{data.audio}</strong> audio</> : null}
               </span>
+              {watchDue && data.videos.length > 0 ? (
+                <button className="watchbtn" onClick={() => setViewing(0)} title="Watch this folder full screen, one clip after another">
+                  <Play size={16} /> Watch
+                </button>
+              ) : null}
               {data.videos.length > 0 ? (
                 <div className="menuwrap">
                   <button className="ctl" onClick={() => setMenu((m) => !m)} title="More" aria-label="More" aria-expanded={menu}>
@@ -617,11 +662,13 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
           {loading && !data ? <p className="libnote">Loading…</p> : null}
           {error ? <p className="libnote libnote--error">{error}</p> : null}
           {data && data.videos.length === 0 ? <p className="libnote">This folder is empty.</p> : null}
-          {data ? data.videos.map((v) => (
+          {data ? data.videos.map((v, i) => (
             <Card
               key={v.id}
               video={v}
-              onOpen={() => openClip(v)}
+              onOpen={() => setViewing(i)}
+              onEdit={() => openClip(v)}
+              quiet={viewing !== null}
               selected={selected.has(v.id)}
               selecting={selecting}
               onSelect={(e) => toggle(v, e)}
@@ -629,6 +676,15 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
           )) : null}
         </div>
 
+        {viewing !== null && videos.length ? (
+          <Viewer
+            videos={videos}
+            start={Math.min(viewing, videos.length - 1)}
+            folder={open.name}
+            onClose={() => setViewing(null)}
+            onEdit={openClip}
+          />
+        ) : null}
         {sheet === 'trash' ? (
           <ConfirmTrash
             clips={picked}

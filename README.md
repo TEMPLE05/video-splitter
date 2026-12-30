@@ -332,9 +332,30 @@ Click a folder to open it on its own screen. `Esc`, `Backspace` or the
 "Library" link at the top takes you back up a level.
 
 Each card shows a still frame. Rest the pointer on one and it plays a preview.
-Click it to open it in the editor. Coming back from the editor returns you to
-the same folder at the same scroll position. Clips you have worked on carry an
-**Edited** badge.
+Click it to watch it in viewing mode (below). The small scissors that appear
+on a card open it straight in the editor instead. Coming back from the editor
+returns you to the same folder at the same scroll position. Clips you have
+worked on carry an **Edited** badge.
+
+### Viewing mode: just watching
+
+Viewing mode plays a folder the way the sorter does: full screen, one clip
+after another, the next one starting when a clip ends. Click any clip to start
+there. For the first two weeks a **Watch** button in the folder's top bar
+starts it from the first clip; after that it goes away, and clicking a clip
+does the same.
+
+`←` and `→`, or the small arrows at the sides, move between clips. `Space`
+pauses, `M` turns the sound on or off and `R` starts the clip again. The clip's
+name and where you are ("3 of 12 · Travel") sit at the top left, and
+everything fades when the pointer rests.
+
+The round button in the bottom corner opens into two: **Close**, back to the
+folder, and **Edit this clip**, which opens the clip on screen in the editor.
+If you press neither it folds away again after three seconds. `Esc` also
+closes, and you land back in the folder where you were. There is no filing or
+moving here; the sorter is for that. A clip the browser cannot play gets a
+playable copy made first, as in the sorter and the editor.
 
 Thumbnails are small images made once per clip and kept in a `.cache` folder
 next to the app, never inside your own folders. The first visit to a folder

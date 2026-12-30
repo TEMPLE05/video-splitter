@@ -13,8 +13,11 @@ function formatTime (seconds) {
 /**
  * The video layer plus its transport. Keyboard handling lives in the Sorter so
  * there is one listener for the whole screen; it reaches in through the ref.
+ *
+ * The sorter loops each clip. Given onEnd (viewing mode), it plays once and
+ * says so instead, so the next clip can follow.
  */
-const Player = forwardRef(function Player ({ item, src, idle }, ref) {
+const Player = forwardRef(function Player ({ item, src, idle, onEnd, note = 'You can file it without waiting.' }, ref) {
   const videoRef = useRef(null)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(true)
@@ -96,7 +99,7 @@ const Player = forwardRef(function Player ({ item, src, idle }, ref) {
             ext={item.ext}
             status={copy && copy.id === item.id ? copy.status : null}
             error={copyReady && failed ? 'Even the playable copy would not play.' : copy && copy.id === item.id ? copy.error : null}
-            note="You can file it without waiting."
+            note={note}
           />
         ) : (
           <video
@@ -104,7 +107,8 @@ const Player = forwardRef(function Player ({ item, src, idle }, ref) {
             className="videolayer__el"
             src={playSrc}
             autoPlay
-            loop
+            loop={!onEnd}
+            onEnded={onEnd}
             // Browsers block autoplay with sound until the page is interacted
             // with, so start muted and let M turn sound on for good.
             muted={muted}

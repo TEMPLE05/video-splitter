@@ -2569,3 +2569,52 @@ kbd {
 /* This computer's extras, in the ? menu. */
 .sheet .extras { margin-top: 4px; }
 .sheet .extras .setup__row { padding: 11px 0; }
+
+/* ------------------------------------------------------------ viewing mode */
+
+/* A folder played like the sorter, over the folder so Esc lands back in place. */
+.viewer { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: #000; animation: viewer-in 0.35s var(--ease); }
+@keyframes viewer-in { from { opacity: 0; } }
+/* The sorter's scrims, so the chrome reads over a bright frame. */
+.viewer::before,
+.viewer::after { content: ''; position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; }
+.viewer::before { top: 0; height: 120px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), transparent); }
+.viewer::after { bottom: 0; height: 180px; background: linear-gradient(to top, rgba(0, 0, 0, 0.75), transparent); }
+
+.viewer__top { position: absolute; top: 0; left: 0; right: 80px; z-index: 3; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 18px 20px; transition: opacity 0.35s var(--ease); }
+.viewer__top.is-hidden,
+.viewer__side.is-hidden,
+.viewer__menu.is-hidden { opacity: 0; pointer-events: none; }
+
+/* Small smoky arrows either side, as quiet as the sorter's buttons. */
+.viewer__side { position: absolute; top: 50%; z-index: 3; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--edge); border-radius: 50%; background: var(--smoke); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: var(--lift); color: var(--text); cursor: pointer; transform: translateY(-50%); transition: opacity 0.35s var(--ease), background 0.16s; }
+.viewer__side:hover { background: var(--smoke-hi); }
+.viewer__side--l { left: 18px; }
+.viewer__side--r { right: 18px; }
+
+/* One round button; pressed, it comes apart into Close and Edit, and folds
+   back by itself while the thin line underneath runs out. */
+.viewer__menu { position: absolute; right: 22px; bottom: 80px; z-index: 4; display: flex; align-items: center; justify-content: flex-end; gap: 10px; height: 44px; transition: opacity 0.35s var(--ease); }
+.viewer__pill,
+.viewer__dot { border: 1px solid var(--edge); background: var(--smoke); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: var(--lift); color: var(--text); font: inherit; cursor: pointer; }
+.viewer__pill:hover,
+.viewer__dot:hover { background: var(--smoke-hi); }
+.viewer__pill { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px; font-size: 13.5px; font-weight: 500; white-space: nowrap; opacity: 0; pointer-events: none; transform: translateX(var(--from)) scale(0.6); transition: transform 0.45s var(--ease), opacity 0.3s ease, background 0.16s; }
+.viewer__pill--close { --from: 150px; }
+.viewer__pill--edit { --from: 40px; }
+.viewer__menu.is-open .viewer__pill { opacity: 1; pointer-events: auto; transform: none; }
+.viewer__dot { position: absolute; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; transition: transform 0.35s var(--ease), opacity 0.25s, background 0.16s; }
+.viewer__menu.is-open .viewer__dot { opacity: 0; pointer-events: none; transform: scale(0.4); }
+.viewer__timer { position: absolute; right: 4px; bottom: -10px; left: 4px; height: 2px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.15); }
+.viewer__timer i { display: block; height: 100%; border-radius: 2px; background: rgba(255, 255, 255, 0.55); transform-origin: left; animation: viewer-drain 3s linear forwards; }
+@keyframes viewer-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* No movement wanted: the line stays still rather than vanishing at once. */
+@media (prefers-reduced-motion: reduce) {
+  .viewer__timer i { animation: none !important; }
+}
+
+/* "Watch" in a folder's header, for its first two weeks. Smoky like the
+   sorter's buttons, with a soft glow so it gets noticed without a pop-up. */
+.watchbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 10px; border: 1px solid var(--edge); border-radius: 999px; background: var(--smoke); box-shadow: var(--lift); color: var(--text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; animation: watch-glow 2.4s ease-in-out infinite; transition: background 0.16s; }
+.watchbtn:hover { background: var(--smoke-hi); }
+@keyframes watch-glow { 50% { box-shadow: 0 0 0 4px rgba(138, 180, 248, 0.28), var(--lift); } }
