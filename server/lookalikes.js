@@ -319,12 +319,18 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
   const store = fingerprintStore(DIR)
   const MATCHES = path.join(DIR, 'matches.json')
 
-  const prints = new Map() // key -> fingerprint, for every video looked at
-  let library = new Map() // key -> { key, id, name, bucket, bucketId, size, abs }
+  // Two keys per video. A fingerprint is filed under the video's name, size
+  // and modified time (`print`), so a copy moved into a bucket keeps its
+  // fingerprint. The library and the matches go by where the file is
+  // (`key`), so the same name in two folders is still two videos.
+  const placeOf = (abs, st) => abs + '|' + st.size + '|' + Math.round(st.mtimeMs)
+  const prints = new Map() // print key -> fingerprint, for every video looked at
+  let library = new Map() // key -> { key, print, id, name, bucket, bucketId, size, abs }
   let failed = new Set() // keys FFmpeg could not read
   // Every pair among `compared` has been checked; `found` holds the matches.
   let compared = new Set()
   let found = new Map() // pairKey -> { k1, k2, kind, shorter: key, offset (from k1 to k2), cover }
+  let older = null // matches saved before they went by place, keyed by print key
   let loaded = false
   let recheck = false // matches from before the variety rule, to check again
   let running = null
@@ -335,11 +341,15 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
     loaded = true
     try {
       const o = JSON.parse(await fsp.readFile(MATCHES, 'utf8'))
-      if (o.v === 1 || o.v === 2) {
-        recheck = o.v === 1
+      if (o.v === 3) {
         compared = new Set(o.compared)
         found = new Map(o.found.map((m) => [pairKey(m.k1, m.k2), m]))
         failed = new Set(o.failed || [])
+      } else if (o.v === 1 || o.v === 2) {
+        // Saved by print key: moved over to place keys after the first look
+        // at the folders, so nothing already checked is checked again.
+        recheck = o.v === 1
+        older = o
       }
     } catch { /* first time */ }
   }
@@ -352,7 +362,7 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
       try {
         await fsp.mkdir(DIR, { recursive: true })
         const tmp = MATCHES + '.' + process.pid + '.tmp'
-        await fsp.writeFile(tmp, JSON.stringify({ v: 2, compared: [...compared], found: [...found.values()], failed: [...failed] }))
+        await fsp.writeFile(tmp, JSON.stringify({ v: 3, compared: [...compared], found: [...found.values()], failed: [...failed] }))
         await fsp.rename(tmp, MATCHES)
       } catch { /* next time */ }
     }, 2000)
@@ -371,12 +381,29 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
         const abs = path.join(dir, e.name)
         let st
         try { st = await fsp.stat(abs) } catch { continue }
-        const key = store.keyOf(abs, st)
-        next.set(key, { key, id: encodeId(bucket.name + '/' + e.name), name: e.name, bucket: bucket.name, bucketId: bucket.id, size: st.size, abs })
+        const key = placeOf(abs, st)
+        next.set(key, { key, print: store.keyOf(abs, st), id: encodeId(bucket.name + '/' + e.name), name: e.name, bucket: bucket.name, bucketId: bucket.id, size: st.size, abs })
       }
     }
     library = next
     scannedAt = Date.now()
+    if (older) moveOver()
+  }
+
+  /** Older saved matches, from print keys to place keys (where a print key names one video only). */
+  function moveOver () {
+    const one = new Map()
+    for (const e of library.values()) one.set(e.print, one.has(e.print) ? null : e.key)
+    const to = (k) => one.get(k) || null
+    for (const k of older.compared || []) if (to(k)) compared.add(to(k))
+    for (const k of older.failed || []) if (to(k)) failed.add(to(k))
+    for (const m of older.found || []) {
+      const k1 = to(m.k1)
+      const k2 = to(m.k2)
+      if (k1 && k2) found.set(pairKey(k1, k2), { ...m, k1, k2, shorter: m.shorter === m.k1 ? k1 : k2 })
+    }
+    older = null
+    save()
   }
 
   /** Fingerprints already made, off the disk, so nothing waits on the background pass. */
@@ -384,10 +411,10 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
   function loadMade () {
     if (!loading) {
       loading = (async () => {
-        for (const key of library.keys()) {
-          if (prints.has(key)) continue
-          const fp = await store.read(key)
-          if (fp) prints.set(key, fp)
+        for (const { print } of library.values()) {
+          if (prints.has(print)) continue
+          const fp = await store.read(print)
+          if (fp) prints.set(print, fp)
         }
       })().finally(() => { loading = null })
     }
@@ -432,16 +459,16 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
     })
   }
 
-  /** Compares one fingerprint with the given ones that are ready, a few at a time. */
-  async function against (key, fp, keys) {
+  /** Compares one fingerprint with the given library videos that are ready, a few at a time. */
+  async function against (abs, fp, entries) {
     const out = []
     let n = 0
-    for (const other of keys) {
-      if (other === key) continue
-      const ofp = prints.get(other)
+    for (const e of entries) {
+      if (!e || e.abs === abs) continue
+      const ofp = prints.get(e.print)
       if (!ofp) continue
       const r = compare(fp, ofp)
-      if (r) out.push({ other, r })
+      if (r) out.push({ other: e.key, r })
       // Never hold the server up for long: videos keep streaming meanwhile.
       if (++n % 50 === 0) await pause()
     }
@@ -465,8 +492,10 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
         // again with the rule, and dropped if they no longer match.
         let n = 0
         for (const [k, m] of [...found]) {
-          const a = prints.get(m.k1)
-          const b = prints.get(m.k2)
+          const ea = library.get(m.k1)
+          const eb = library.get(m.k2)
+          const a = ea && prints.get(ea.print)
+          const b = eb && prints.get(eb.print)
           if (a && b && !compare(a, b)) found.delete(k)
           if (++n % 20 === 0) await pause()
         }
@@ -476,10 +505,10 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
       for (const entry of library.values()) {
         if (failed.has(entry.key)) continue
         let fp
-        try { fp = await printOf(entry.key, entry.abs, true) } catch { failed.add(entry.key); save(); continue }
+        try { fp = await printOf(entry.print, entry.abs, true) } catch { failed.add(entry.key); save(); continue }
         if (compared.has(entry.key) || fp.long) { compared.add(entry.key); continue }
-        const done = [...compared].filter((k) => library.has(k))
-        for (const { other, r } of await against(entry.key, fp, done)) record(entry.key, other, r)
+        const done = [...compared].map((k) => library.get(k))
+        for (const { other, r } of await against(entry.abs, fp, done)) record(entry.key, other, r)
         compared.add(entry.key)
         save()
       }
@@ -507,20 +536,20 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
     if (Date.now() - scannedAt > 30 * 1000 && !running) await scan()
     await loadMade()
     work().catch(() => {})
-    const key = store.keyOf(abs, st)
+    const print = store.keyOf(abs, st)
     // The sorter drops the question when it moves on; then the work stops too.
     const ctl = new AbortController()
     res.on('close', () => { if (!res.writableEnded) ctl.abort() })
     let fp
-    try { fp = await printOf(key, abs, false, ctl.signal) } catch (err) { if (ctl.signal.aborted) return; throw err }
+    try { fp = await printOf(print, abs, false, ctl.signal) } catch (err) { if (ctl.signal.aborted) return; throw err }
     if (fp.long) { res.json({ matches: [], long: true }); return }
     const kept = keptPairs()
-    const keys = [...library.keys()].filter((k) => !kept.has(pairKey(key, k)))
+    const entries = [...library.values()].filter((e) => !kept.has(pairKey(print, e.print)))
     const matches = []
-    for (const { other, r } of await against(key, fp, keys)) {
+    for (const { other, r } of await against(abs, fp, entries)) {
       const e = library.get(other)
-      if (!e || e.abs === abs) continue
-      matches.push({ ...info(e, prints.get(other)), kind: r.kind, thisIsShorter: r.shorter === 'a', offset: r.offset, cover: r.cover })
+      if (!e) continue
+      matches.push({ ...info(e, prints.get(e.print)), kind: r.kind, thisIsShorter: r.shorter === 'a', offset: r.offset, cover: r.cover })
     }
     matches.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'same' ? -1 : 1) || Math.min(...y.cover) - Math.min(...x.cover))
     res.json({ me: { size: st.size, duration: fp.duration }, matches })
@@ -537,15 +566,15 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
     for (const m of found.values()) {
       const a = library.get(m.k1)
       const b = library.get(m.k2)
-      if (!a || !b || kept.has(pairKey(m.k1, m.k2))) continue
-      pairs.push({ kind: m.kind, a: info(a, prints.get(m.k1)), b: info(b, prints.get(m.k2)), shorter: m.shorter === m.k1 ? 'a' : 'b', offset: m.offset, cover: m.cover })
+      if (!a || !b || kept.has(pairKey(a.print, b.print))) continue
+      pairs.push({ kind: m.kind, a: info(a, prints.get(a.print)), b: info(b, prints.get(b.print)), shorter: m.shorter === m.k1 ? 'a' : 'b', offset: m.offset, cover: m.cover })
     }
     pairs.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'same' ? -1 : 1) || x.a.bucket.localeCompare(y.a.bucket))
     let long = 0
     let done = 0
     let skipped = 0
-    for (const k of library.keys()) {
-      const fp = prints.get(k)
+    for (const [k, e] of library) {
+      const fp = prints.get(e.print)
       if (failed.has(k)) skipped++
       else if (fp && fp.long) long++
       else if (compared.has(k)) done++

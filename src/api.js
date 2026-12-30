@@ -20,8 +20,10 @@ const json = (method, data) => ({
 
 export const getState = () => request('/api/state')
 
-/** Bucket videos identical to this one, under any name. */
-export const findDupes = (id) => request('/api/dupes/' + encodeURIComponent(id))
+/** Videos identical to this one, under any name: in buckets, and waiting to be sorted. */
+export const findDupes = (id, signal) => request('/api/dupes/' + encodeURIComponent(id), { signal })
+/** Waiting videos that are exact copies of one already kept ({ ready, extras }). */
+export const findExtras = ({ fresh, wait } = {}) => request('/api/dupes-extras?' + (fresh ? 'fresh=1&' : '') + (wait ? 'wait=1' : ''))
 
 // Videos that look like one already in a bucket (server/lookalikes.js).
 export const checkLookalikes = (id, signal) => request('/api/lookalikes/check/' + encodeURIComponent(id), { signal })

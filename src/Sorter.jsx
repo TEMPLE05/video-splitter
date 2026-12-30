@@ -4,7 +4,7 @@ import { Back, Check, Close, Download, Folder, Grid, Help, Phone, Plus, Skip, Un
 import ConfirmRemove from './ConfirmRemove.jsx'
 import Compare from './Compare.jsx'
 import Extras, { WINGET, useCopyWinget } from './Extras.jsx'
-import { assign, checkLookalikes, createBucket, findDupes, keepBoth, trashClips, undo, videoUrl } from './api.js'
+import { assign, checkLookalikes, createBucket, findDupes, findExtras, keepBoth, trashClips, undo, videoUrl } from './api.js'
 
 // How long a clip is on screen before its look-alike check starts (ms).
 const LOOK_AFTER = 700
@@ -95,17 +95,27 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
     return () => clearTimeout(t)
   }, [toast])
 
-  // Whether the video on screen is already in a bucket, under any name.
-  const [dupes, setDupes] = useState({ id: null, matches: [] })
+  // Whether the video on screen is already in a bucket, or waiting to be
+  // sorted twice, under any name. Moving on drops the question, and the
+  // server stops looking, so skipping quickly never leaves a queue of
+  // answers for clips already gone ahead of the one on screen.
+  const [dupes, setDupes] = useState({ id: null, matches: [], waiting: [] })
   const [nudge, setNudge] = useState(0)
   useEffect(() => {
     if (!current) return
     let stale = false
     const id = current.id
-    findDupes(id).then((r) => { if (!stale) setDupes({ id, matches: r.matches || [] }) }).catch(() => { if (!stale) setDupes({ id, matches: [] }) })
-    return () => { stale = true }
+    const ctl = new AbortController()
+    findDupes(id, ctl.signal)
+      .then((r) => { if (!stale) setDupes({ id, matches: r.matches || [], waiting: r.waiting || [] }) })
+      .catch(() => { if (!stale) setDupes({ id, matches: [], waiting: [] }) })
+    return () => { stale = true; ctl.abort() }
   }, [current && current.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const twins = current && dupes.id === current.id ? dupes.matches : []
+  // A copy in a bucket wins; a copy only waiting in the pile is said second.
+  const pileTwins = current && dupes.id === current.id && !twins.length ? dupes.waiting : []
+  // Of two waiting copies only the "(2)" one offers to go, so both never do.
+  const pileExtra = pileTwins.some((w) => w.thisIsExtra)
   const twinIn = new Set(twins.map((m) => m.bucketId))
 
   // Whether it looks like a video already in a bucket: another copy (lower
@@ -132,9 +142,67 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
   // Both checks answer at their own pace. An exact copy shows as soon as it is
   // found (it is certain, and wins over a look-alike); otherwise nothing shows
   // until both have answered, so only one note ever appears.
-  const bothChecked = current && dupes.id === current.id && (dupes.matches.length > 0 || alike.id === current.id || !state.tools)
+  const bothChecked = current && dupes.id === current.id &&
+    (dupes.matches.length > 0 || dupes.waiting.length > 0 || alike.id === current.id || !state.tools)
   const twinIds = new Set(twins.map((m) => m.id))
-  const alikes = bothChecked && !twins.length ? alike.matches.filter((m) => !twinIds.has(m.id)) : []
+  const alikes = bothChecked && !twins.length && !pileTwins.length ? alike.matches.filter((m) => !twinIds.has(m.id)) : []
+
+  // Waiting videos that are exact copies of one already kept (a phone sending
+  // everything again). Worked out in the background by the server; a small
+  // banner offers to recycle the extra copies, and only when pressed.
+  const [extras, setExtras] = useState([])
+  const [cleaning, setCleaning] = useState(false)
+  const [cleaned, setCleaned] = useState(null)
+  useEffect(() => {
+    let stale = false
+    let timer = setTimeout(function ask () {
+      findExtras()
+        .then((r) => {
+          if (stale) return
+          if (r.ready) setExtras(r.extras)
+          else timer = setTimeout(ask, 2500)
+        })
+        .catch(() => {})
+    }, 1500)
+    return () => { stale = true; clearTimeout(timer) }
+  }, [queue.length])
+  useEffect(() => {
+    if (cleaned === null) return
+    const t = setTimeout(() => setCleaned(null), 5000)
+    return () => clearTimeout(t)
+  }, [cleaned])
+
+  async function recycleExtras () {
+    if (cleaning) return
+    setCleaning(true)
+    setError(null)
+    try {
+      // Asked again first, freshly, so only what is a copy right now goes.
+      let list = null
+      for (let tries = 0; tries < 3 && !list; tries++) {
+        const r = await findExtras({ fresh: tries === 0, wait: true })
+        if (r.ready) list = r.extras
+      }
+      if (!list) throw new Error('Still checking for copies; try again in a moment')
+      const gone = new Set()
+      for (let i = 0; i < list.length; i += 400) {
+        const r = await trashClips(list.slice(i, i + 400).map((x) => x.id))
+        for (const name of r.trashed) gone.add(name)
+      }
+      // The video on screen stays on screen if it was not one of them.
+      const left = queue.filter((q) => !gone.has(q.name))
+      const at = current ? left.findIndex((q) => q.id === current.id) : -1
+      onState((s) => ({ ...s, queue: s.queue.filter((q) => !gone.has(q.name)) }))
+      setCursor(at >= 0 ? at : Math.min(cursor, Math.max(0, left.length - 1)))
+      setExtras([])
+      setCleaned(gone.size)
+      if (gone.size < list.length) setError('Windows would not move ' + (list.length - gone.size) + ' of them to the Recycle Bin')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setCleaning(false)
+    }
+  }
 
   /** What Compare's buttons do here: the new video on the left, the bucket's on the right. */
   async function keepFromCompare (which) {
@@ -598,6 +666,15 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
           <button className="dupe__btn" onClick={() => setCursor((c) => c + 1)} disabled={cursor >= queue.length - 1}>Skip <kbd>S</kbd></button>
           <button className="dupe__btn dupe__btn--bin" onClick={recycleCopy}>Recycle this copy</button>
         </div>
+      ) : bothChecked && pileTwins.length ? (
+        <div className="dupe dupe--waiting" role="status">
+          <span>
+            Also waiting to be sorted as <em>{pileTwins[0].name}</em>
+            {pileTwins.length > 1 ? <> and {pileTwins.length - 1} more</> : null}
+          </span>
+          <button className="dupe__btn" onClick={() => setCursor((c) => c + 1)} disabled={cursor >= queue.length - 1}>Skip <kbd>S</kbd></button>
+          {pileExtra ? <button className="dupe__btn dupe__btn--bin" onClick={recycleCopy}>Recycle this copy</button> : null}
+        </div>
       ) : alikes.length ? (
         <div className="dupe dupe--alike" role="status">
           <span>
@@ -610,6 +687,23 @@ export default function Sorter ({ state, onState, arrivals, onChangeFolder, onLi
           </span>
           <button className="dupe__btn" onClick={() => setComparing(alikes[0])}>Compare</button>
           <button className="dupe__btn" onClick={() => setCursor((c) => c + 1)} disabled={cursor >= queue.length - 1}>Skip <kbd>S</kbd></button>
+        </div>
+      ) : null}
+
+      {cleaned !== null ? (
+        <div className={'cleanup' + (bothChecked && (twins.length || pileTwins.length || alikes.length) ? ' is-low' : '')} role="status">
+          <span>Recycled {cleaned} {cleaned === 1 ? 'copy' : 'copies'}. They are in the Recycle Bin.</span>
+        </div>
+      ) : extras.length ? (
+        <div className={'cleanup' + (bothChecked && (twins.length || pileTwins.length || alikes.length) ? ' is-low' : '')} role="status">
+          <span>
+            {extras.length === 1
+              ? '1 waiting video is an exact copy of a video you already have'
+              : extras.length + ' waiting videos are exact copies of videos you already have'}
+          </span>
+          <button className="dupe__btn dupe__btn--bin" onClick={recycleExtras} disabled={cleaning}>
+            {cleaning ? 'Recycling…' : 'Recycle the extra copies'}
+          </button>
         </div>
       ) : null}
 
