@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Close, Phone as PhoneIcon } from './icons.jsx'
+import { Check, Close, Minus, Phone as PhoneIcon } from './icons.jsx'
 import { answerPhone, dismissPhone, forgetPhone, lookForPhones, setPhone, stopPhone } from './api.js'
 
 const sizeOf = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB'
@@ -187,11 +187,6 @@ function PhoneProgress ({ receiving, onPhone }) {
       )}
     </div>
   )
-}
-
-/** A minus sign, for minimising. */
-function Minus ({ size = 16 }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
 }
 
 const ENDED = new Set(['finished', 'cancelled', 'stalled'])
