@@ -610,9 +610,12 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
 
   // ------------------------------------------------------------ folder view
   if (open) {
+    // While viewing mode is open the folder behind it is out of reach, so Tab
+    // moves between its own buttons. React 18 passes inert on as a string.
+    const behind = viewing !== null ? '' : undefined
     return (
       <div className="library">
-        <header className="libbar">
+        <header className="libbar" inert={behind}>
           {selBar.mounted ? (
             <div className={'libbar__left pop pop--left' + (selBar.leaving ? ' is-leaving' : '')}>
               <button className="ctl" onClick={clearSelection} disabled={selBar.leaving} title="Stop selecting (Esc)" aria-label="Stop selecting">
@@ -688,6 +691,7 @@ export default function Library ({ state, onState, onOpen, onOpenProject, onBack
 
         <div
           className={'grid' + (selecting ? ' is-selecting' : '')}
+          inert={behind}
           ref={scroller}
           onScroll={(e) => { scrollNow.current = e.currentTarget.scrollTop }}
         >

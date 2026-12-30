@@ -186,3 +186,8 @@ export const Layers = (p) => (
 export const ChevronLeft = (p) => <Svg {...p}><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" /></Svg>
 
 export const ChevronRight = (p) => <Svg {...p}><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" /></Svg>
+
+// Viewing mode's auto-advance switch: on plays the next clip, off repeats this one.
+export const PlayNext = (p) => <Svg {...p}><path d="M19 9H2v2h17V9zm0-4H2v2h17V5zM2 15h13v-2H2v2zm15-2v6l5-3-5-3z" /></Svg>
+
+export const RepeatOne = (p) => <Svg {...p}><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z" /></Svg>

@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import Player from './Player.jsx'
-import { ChevronLeft, ChevronRight, Close, More, Scissors } from './icons.jsx'
+import { ChevronLeft, ChevronRight, PlayNext, RepeatOne, Scissors } from './icons.jsx'
 import { videoUrl } from './api.js'
 
-// How long the Close / Edit pair stays open before folding back (ms).
-const FOLD_AFTER = 3000
+// How long the scissors and the auto-advance switch stay apart when left
+// alone before joining back into the scissors (ms).
+const JOIN_AFTER = 3000
+
+// Whether a clip ending moves on to the next one. Remembered between visits.
+const NEXT_KEY = 'vs.viewNext'
+function loadAutoNext () {
+  try { return localStorage.getItem(NEXT_KEY) !== 'off' } catch { return true }
+}
 
 /**
  * Viewing mode: a library folder played the way the sorter plays, full screen,
@@ -20,8 +27,9 @@ const FOLD_AFTER = 3000
 export default function Viewer ({ videos, start, folder, onClose, onEdit }) {
   const [at, setAt] = useState(start)
   const [idle, setIdle] = useState(false)
-  const [open, setOpen] = useState(false) // the round button opened into two
-  const [round, setRound] = useState(0) // restarts the timer line on a reopen
+  const [open, setOpen] = useState(false) // the scissors split into two
+  const [round, setRound] = useState(0) // any touch restarts the join timer
+  const [autoNext, setAutoNext] = useState(loadAutoNext)
   const playerRef = useRef(null)
 
   const count = videos.length
@@ -33,16 +41,23 @@ export default function Viewer ({ videos, start, folder, onClose, onEdit }) {
     setAt((i) => (i + by + count) % count)
   }
 
-  // The pair folds back by itself if neither is pressed.
+  // The pair joins back by itself after a while left alone.
   useEffect(() => {
     if (!open) return
-    const t = setTimeout(() => setOpen(false), FOLD_AFTER)
+    const t = setTimeout(() => setOpen(false), JOIN_AFTER)
     return () => clearTimeout(t)
   }, [open, round])
 
-  function unfold () {
+  function split () {
     setOpen(true)
     setRound((n) => n + 1)
+  }
+
+  function flipAutoNext () {
+    const next = !autoNext
+    setAutoNext(next)
+    try { localStorage.setItem(NEXT_KEY, next ? 'on' : 'off') } catch { /* private window */ }
+    split()
   }
 
   // Chrome fades out when the pointer rests, as in the sorter.
@@ -94,7 +109,8 @@ export default function Viewer ({ videos, start, folder, onClose, onEdit }) {
         item={video}
         src={videoUrl(video.id)}
         idle={hide}
-        onEnd={() => step(1)}
+        // Off, the clip loops, as in the sorter.
+        onEnd={autoNext ? () => step(1) : undefined}
         note="Or move on with the arrows."
       />
 
@@ -114,18 +130,41 @@ export default function Viewer ({ videos, start, folder, onClose, onEdit }) {
         </>
       ) : null}
 
-      {/* One round button that opens into Close and Edit. */}
-      <div className={'viewer__menu' + (open ? ' is-open' : '') + (hide ? ' is-hidden' : '')}>
-        <button className="viewer__pill viewer__pill--close" onClick={onClose} tabIndex={open ? 0 : -1} title="Back to the folder (Esc)">
-          <Close size={16} /> Close
+      {/* One small scissors. Pressed, hovered or focused, the auto-advance
+          switch slides out beside it, and then the scissors edits. */}
+      <div
+        className={'viewer__menu' + (open ? ' is-open' : '') + (hide ? ' is-hidden' : '')}
+        // Hover splits it only for a mouse, and focus only from the keyboard:
+        // a tap counts as both, and would split and edit in one go.
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') split() }}
+        onPointerMove={(e) => { if (open && e.pointerType === 'mouse') setRound((n) => n + 1) }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false) }}
+        onFocus={(e) => { if (e.target.matches(':focus-visible')) split() }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}
+      >
+        <button
+          className="viewer__btn viewer__next"
+          onClick={flipAutoNext}
+          tabIndex={open ? 0 : -1}
+          aria-pressed={autoNext}
+          aria-label="Play the next clip automatically"
+          title={autoNext
+            ? 'Next clip plays by itself when this one ends. Click to repeat this clip instead'
+            : 'This clip repeats. Click to play the next clip by itself when one ends'}
+        >
+          <span className="viewer__icons">
+            <span className={autoNext ? '' : 'is-off'}><PlayNext size={18} /></span>
+            <span className={autoNext ? 'is-off' : ''}><RepeatOne size={18} /></span>
+          </span>
         </button>
-        <button className="viewer__pill viewer__pill--edit" onClick={() => onEdit(video)} tabIndex={open ? 0 : -1}>
-          <Scissors size={16} /> Edit this clip
+        <button
+          className="viewer__btn viewer__cut"
+          onClick={() => (open ? onEdit(video) : split())}
+          aria-label="Edit this clip"
+          title="Edit this clip"
+        >
+          <Scissors size={16} />
         </button>
-        <button className="viewer__dot" onClick={unfold} tabIndex={open ? -1 : 0} title="Close or edit" aria-label="Close or edit">
-          <More size={20} />
-        </button>
-        {open ? <span className="viewer__timer" key={round}><i /></span> : null}
       </div>
     </div>
   )
