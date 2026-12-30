@@ -282,6 +282,19 @@ Play). No cable, no internet, and no LocalSend needed on the PC.
   ones that did not, to keep and send again. The note stays until you close it.
 - Only videos are taken. Photos and other files in the same send are left
   out, and the question says how many.
+- Videos that are already on this PC are not sent again. A video counts as
+  already here when the videos folder or any bucket has one with the same name
+  (a ` (2)` the app added is ignored) and the same size, and the same checksum
+  if the phone sends one. So if a send is stopped, or you send the same
+  videos twice, only the missing ones come. The question says how many are new
+  and how many are already here, and the note at the end says "arrived" and
+  "were already here" separately. If everything is already here, nothing is
+  sent and a short note says so.
+- While videos come in, the corner card has a **minus** button that shrinks it
+  to a small round badge showing the progress; click the badge to open the card
+  again. It stays as you left it for the rest of the session. **Stop receiving**
+  is a separate link on the card and asks first: videos already here stay, and
+  are skipped if you send again. **Keep going** closes the question.
 - A name already in the folder becomes `clip (2).mp4`; nothing is
   overwritten. A send larger than the free disk space is turned away.
 - The first time, Windows asks whether Node.js may use your networks. Choose

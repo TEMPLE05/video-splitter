@@ -112,9 +112,10 @@ function PhoneRequest ({ request, onPhone }) {
     <div className="sheetwrap">
       <div className="sheet phone phone--ask" role="alertdialog" aria-label="A phone wants to send videos">
         <div className="phone__from"><PhoneIcon size={22} /></div>
-        <h2 className="sheet__title">{request.from} wants to send {videos(request.count)}</h2>
+        <h2 className="sheet__title">{request.from} wants to send {request.here ? `${request.count} new ${request.count === 1 ? 'video' : 'videos'}` : videos(request.count)}</h2>
         <p className="sheet__body">
           {sizeOf(request.bytes)}, into your videos folder.
+          {request.here ? ` ${request.here} ${request.here === 1 ? 'is' : 'are'} already on this PC and will be skipped, so ${request.count} ${request.count === 1 ? 'is' : 'are'} new.` : ''}
           {request.skipped ? ` ${request.skipped} other ${request.skipped === 1 ? 'file is not a video' : 'files are not videos'} and will be left out.` : ''}
         </p>
         <ul className="phone__names">
@@ -140,17 +141,57 @@ function PhoneRequest ({ request, onPhone }) {
 function PhoneProgress ({ receiving, onPhone }) {
   const pct = receiving.bytes ? Math.min(100, Math.round((receiving.received / receiving.bytes) * 100)) : 0
   const arrived = receiving.done
+  // Small or full card: remembered for the session, so it stays as you left it.
+  const [small, setSmall] = useState(() => { try { return sessionStorage.getItem('phone-small') === '1' } catch { return false } })
+  const [asking, setAsking] = useState(false)
+  function shrink (v) {
+    setSmall(v)
+    try { sessionStorage.setItem('phone-small', v ? '1' : '0') } catch { /* private window */ }
+  }
+
+  if (small) {
+    const r = 15
+    const c = 2 * Math.PI * r
+    return (
+      <button className="phonedot" onClick={() => shrink(false)} aria-label={`Receiving from ${receiving.from}, ${pct}%. Show details`} title={`Receiving from ${receiving.from}: ${pct}%`}>
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r={r} className="phonedot__track" />
+          <circle cx="18" cy="18" r={r} className="phonedot__ring" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} />
+        </svg>
+        <span>{pct}</span>
+      </button>
+    )
+  }
+
   return (
-    <div className="phonebar" role="status">
-      <PhoneIcon size={16} />
-      <div className="phonebar__text">
-        <span>Receiving from <strong>{receiving.from}</strong></span>
-        <span>{arrived} of {videos(receiving.count)} · {sizeOf(receiving.received)} of {sizeOf(receiving.bytes)}</span>
-        <div className="phonebar__bar"><i style={{ width: pct + '%' }} /></div>
+    <div className="phonebar phonebar--col" role="status">
+      <div className="phonebar__row">
+        <PhoneIcon size={16} />
+        <div className="phonebar__text">
+          <span>Receiving from <strong>{receiving.from}</strong></span>
+          <span>{arrived} of {videos(receiving.count)} · {sizeOf(receiving.received)} of {sizeOf(receiving.bytes)}</span>
+          <div className="phonebar__bar"><i style={{ width: pct + '%' }} /></div>
+        </div>
+        <button className="ctl" onClick={() => shrink(true)} aria-label="Minimise" title="Minimise, keeps receiving"><Minus size={15} /></button>
       </div>
-      <button className="ctl" onClick={() => stopPhone().then(onPhone).catch(() => {})} aria-label="Stop receiving" title="Stop receiving"><Close size={15} /></button>
+      {asking ? (
+        <div className="phonebar__ask">
+          <span>Stop receiving? Videos already here stay, and are skipped if you send again.</span>
+          <div>
+            <button className="pill" onClick={() => setAsking(false)} autoFocus>Keep going</button>
+            <button className="pill pill--solid" onClick={() => stopPhone().then(onPhone).catch(() => {})}>Stop</button>
+          </div>
+        </div>
+      ) : (
+        <button className="phonebar__stop" onClick={() => setAsking(true)}>Stop receiving</button>
+      )}
     </div>
   )
+}
+
+/** A minus sign, for minimising. */
+function Minus ({ size = 16 }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
 }
 
 const ENDED = new Set(['finished', 'cancelled', 'stalled'])
@@ -193,8 +234,9 @@ function PhoneResult ({ last, notice, onPhone }) {
 
 /** How a transfer ended, and what is safe to delete from the phone. */
 function EndedNote ({ note, onClose }) {
-  const { kind, from, done = 0, failed = 0, skipped = 0 } = note
+  const { kind, from, done = 0, failed = 0, skipped = 0, here = 0 } = note
   const missing = note.missing || []
+  const before = here ? <span>{here} {here === 1 ? 'was' : 'were'} already here, so not sent again.</span> : null
   const close = <button className="ctl" onClick={onClose} aria-label="Close"><Close size={15} /></button>
   if (kind === 'finished' && !failed) {
     return (
@@ -202,6 +244,7 @@ function EndedNote ({ note, onClose }) {
         <Check size={16} />
         <div className="phonebar__text">
           <span><strong>{videos(done)}</strong> arrived from {from} and {done === 1 ? 'is' : 'are'} saved on this PC.</span>
+          {before}
           <span>You can delete {done === 1 ? 'it' : 'them'} from your phone now. {keepOthers(skipped)}</span>
         </div>
         {close}
@@ -220,6 +263,7 @@ function EndedNote ({ note, onClose }) {
             {missing.length ? `: ${missing.join(', ')}${more > 0 ? ` and ${more} more` : ''}` : ''}.
           </span>
         ) : null}
+        {before}
         {done ? <span>The {done === 1 ? 'one that arrived is' : 'ones that arrived are'} safe to delete from the phone.</span> : null}
         {skipped ? <span>{keepOthers(skipped)}</span> : null}
       </div>
@@ -233,6 +277,7 @@ function NoticeNote ({ note }) {
   const { kind, from } = note
   let text
   if (kind === 'no-videos') text = <span>{from} sent no videos, so nothing was taken</span>
+  else if (kind === 'all-here') text = <span>All {videos(note.count)} from {from} {note.count === 1 ? 'is' : 'are'} already on this PC</span>
   else if (kind === 'no-room') text = <span>Not enough space on the disk for {sizeOf(note.bytes)} from {from}</span>
   else if (kind === 'no-folder') text = <span>Choose a videos folder first, then send again</span>
   else return null

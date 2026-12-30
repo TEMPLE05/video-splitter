@@ -141,6 +141,7 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
         count: pending.videos.length,
         bytes: pending.bytes,
         skipped: pending.skipped,
+        here: pending.here,
         names: pending.videos.slice(0, 4).map((f) => f.name)
       },
       receiving: session && {
@@ -222,6 +223,46 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
     if (!had) changed()
   }
 
+  /**
+   * Which of the offered videos are already on this PC: the same name (a
+   * " (2)" the PC added does not count) and the same size, in the videos
+   * folder or any bucket. If the phone sent a checksum, that has to match too.
+   * Returns the ids of those videos.
+   */
+  async function alreadyHere (src, videos) {
+    const dirs = [src, ...(getConfig().buckets || []).map((b) => path.join(src, b.name))]
+    const found = new Map() // "name|size" -> file paths
+    const add = (key, file) => { const l = found.get(key); if (l) l.push(file); else found.set(key, [file]) }
+    for (const dir of dirs) {
+      let list
+      try { list = await fsp.readdir(dir, { withFileTypes: true }) } catch { continue }
+      for (const e of list) {
+        if (!e.isFile() || !isVideoName(e.name)) continue
+        const file = path.join(dir, e.name)
+        let size
+        try { size = (await fsp.stat(file)).size } catch { continue }
+        const plain = e.name.replace(/ \(\d+\)(\.[^.]*)?$/, '$1')
+        add(e.name.toLowerCase() + '|' + size, file)
+        if (plain !== e.name) add(plain.toLowerCase() + '|' + size, file)
+      }
+    }
+    const have = new Set()
+    for (const f of videos) {
+      const files = found.get(f.name.toLowerCase() + '|' + f.size)
+      if (!files) continue
+      if (!f.sha256) { have.add(f.id); continue }
+      for (const file of files) {
+        if (await sha256Of(file) === f.sha256) { have.add(f.id); break }
+      }
+    }
+    return have
+  }
+
+  const sha256Of = (file) => new Promise((resolve) => {
+    const h = crypto.createHash('sha256')
+    fs.createReadStream(file).on('data', (c) => h.update(c)).on('end', () => resolve(h.digest('hex'))).on('error', () => resolve(null))
+  })
+
   async function prepare (req, res, ip) {
     if (pending || session) throw new Refused(409, 'Blocked by another session')
     const body = await readJson(req, 64 * 1024 * 1024) // previews can make it large
@@ -246,11 +287,24 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
       const phoneName = String(f.fileName).split(/[\\/]/).pop().slice(0, 200)
       videos.push({ id: String(fid), name, phoneName, size, sha256: typeof f.sha256 === 'string' ? f.sha256.toLowerCase() : null, modified: Number.isFinite(modified) ? modified : null })
     }
-    const bytes = videos.reduce((t, f) => t + f.size, 0)
     if (!videos.length) {
       turnAway('no-videos', sender.alias, { skipped })
       throw new Refused(403, 'Rejected')
     }
+
+    // Leave out what is already on this PC, so sending again after a stop
+    // only sends the rest.
+    const have = await alreadyHere(src, videos)
+    const fresh = videos.filter((f) => !have.has(f.id))
+    const here = videos.length - fresh.length
+    if (!fresh.length) {
+      // LocalSend: "finished, no file transfer needed".
+      turnAway('all-here', sender.alias, { count: here })
+      reply(res, 204)
+      return
+    }
+    videos.splice(0, videos.length, ...fresh)
+    const bytes = videos.reduce((t, f) => t + f.size, 0)
 
     // Enough room on the disk, with a little to spare.
     try {
@@ -273,7 +327,7 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
       accepted = true
     } else {
       accepted = await new Promise((resolve) => {
-        pending = { id: crypto.randomUUID(), ip, sender: who, videos, skipped, bytes, resolve, timer: setTimeout(() => resolve(false), DECIDE_MS) }
+        pending = { id: crypto.randomUUID(), ip, sender: who, videos, skipped, here, bytes, resolve, timer: setTimeout(() => resolve(false), DECIDE_MS) }
         // The phone gave up waiting (or pressed Cancel and dropped the line).
         res.on('close', () => { if (!res.writableEnded) resolve(false) })
         changed(true)
@@ -296,6 +350,7 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
       done: 0,
       failed: 0,
       skipped,
+      here,
       idle: null
     }
     poke()
@@ -341,7 +396,8 @@ export function mountLocalSend (app, { ROOT, wrap, httpError, getConfig, saveCon
       done: all.length - missing.length,
       failed: missing.length,
       missing: missing.slice(0, 5).map((f, i) => twice.has(names[i]) ? `${names[i]} (${sizeLabel(f.size)})` : names[i]),
-      skipped: s.skipped
+      skipped: s.skipped,
+      here: s.here
     }
   }
 
