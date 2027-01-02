@@ -10,6 +10,7 @@ import { mountCaptions } from './captions.js'
 import { mountArrivals } from './arrivals.js'
 import { mountDupes } from './dupes.js'
 import { mountLookalikes } from './lookalikes.js'
+import { moveSafely } from './busy.js'
 import { mountVoices } from './voices.js'
 import { PLAIN_GRADE, cleanGrade, ffmpegGrade } from '../src/editor/grade.js'
 import { placeOf } from '../src/editor/frame.js'
@@ -156,13 +157,9 @@ async function reservePath (target) {
 // lives on a different drive than the source. Fall back to copy + unlink.
 async function moveFile (from, to) {
   const target = await uniquePath(to)
-  try {
-    await fsp.rename(from, target)
-  } catch (err) {
-    if (err.code !== 'EXDEV') throw err
-    await fsp.copyFile(from, target)
-    await fsp.unlink(from)
-  }
+  // Stops the app's own readers of the file first, and waits out Windows
+  // holding it for a moment (see server/busy.js).
+  await moveSafely(from, target)
   return target
 }
 
@@ -804,13 +801,23 @@ app.post('/api/assign', wrap(async (req, res) => {
 }))
 
 app.post('/api/undo', wrap(async (_req, res) => {
-  const last = history.pop()
+  const last = history[history.length - 1]
   if (!last) throw httpError(400, 'Nothing to undo')
   if (!fs.existsSync(last.to)) {
+    history.pop()
     throw httpError(400, 'That file has moved since, so it cannot be undone')
   }
 
-  const restored = await moveFile(last.to, last.from)
+  // Taken off the list only once the move worked, so a file Windows is still
+  // busy with can be undone again a moment later.
+  let restored
+  try {
+    restored = await moveFile(last.to, last.from)
+  } catch (err) {
+    if (err.busy) throw httpError(409, 'Windows is still busy with that video, so it is where you filed it. Press U again in a moment.')
+    throw err
+  }
+  history.pop()
   const name = path.basename(restored)
   const bucket = config.buckets.find((b) => b.name === last.bucket)
 

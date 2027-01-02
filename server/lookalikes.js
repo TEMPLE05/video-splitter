@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { movedRecently, onRelease } from './busy.js'
 
 /**
  * Look-alikes: the same video saved twice in a way that makes the files
@@ -436,7 +437,7 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
     let job = making.get(key)
     if (!job) {
       const ctl = new AbortController()
-      job = { users: 0, ctl }
+      job = { users: 0, ctl, abs }
       job.promise = fingerprintFile(abs, background, ctl.signal)
         .then(async (made) => { await store.write(key, made).catch(() => {}); prints.set(key, made); return made })
         .finally(() => { if (making.get(key) === job) making.delete(key) })
@@ -458,6 +459,16 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
       mine.promise.then(resolve, reject).finally(() => { signal.removeEventListener('abort', gone); leave() })
     })
   }
+
+  // A video about to be moved: stop reading it (Windows would refuse the
+  // move while FFmpeg has it open), and wait until FFmpeg has let go. The
+  // sweep picks it up again later, at its new place.
+  onRelease(async (abs) => {
+    const want = path.resolve(abs).toLowerCase()
+    const jobs = [...making.entries()].filter(([, j]) => j.abs && path.resolve(j.abs).toLowerCase() === want)
+    for (const [key, j] of jobs) { if (making.get(key) === j) making.delete(key); j.ctl.abort() }
+    await Promise.all(jobs.map(([, j]) => Promise.race([j.promise.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))])))
+  })
 
   /** Compares one fingerprint with the given library videos that are ready, a few at a time. */
   async function against (abs, fp, entries) {
@@ -504,8 +515,17 @@ export function mountLookalikes (app, { CACHE_DIR, wrap, httpError, resolveInSou
       }
       for (const entry of library.values()) {
         if (failed.has(entry.key)) continue
+        // Just filed (or moved back): left alone for a few seconds, so a
+        // quick Undo is never blocked by this reading it.
+        if (movedRecently(entry.abs)) continue
         let fp
-        try { fp = await printOf(entry.print, entry.abs, true) } catch { failed.add(entry.key); save(); continue }
+        try {
+          fp = await printOf(entry.print, entry.abs, true)
+        } catch (err) {
+          // Stopped because the file was being moved: not a broken video.
+          if (err && err.name === 'AbortError') continue
+          failed.add(entry.key); save(); continue
+        }
         if (compared.has(entry.key) || fp.long) { compared.add(entry.key); continue }
         const done = [...compared].map((k) => library.get(k))
         for (const { other, r } of await against(entry.abs, fp, done)) record(entry.key, other, r)

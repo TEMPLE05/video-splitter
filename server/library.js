@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { moveSafely } from './busy.js'
 import { spawn } from 'node:child_process'
 
 /**
@@ -106,13 +107,7 @@ export function mountLibrary (app, { wrap, httpError, resolveInSource, decodeId,
         // Reserving the name first means a clip never lands on top of another.
         const target = await reservePath(path.join(destDir, c.name))
         await fsp.rm(target, { force: true })
-        try {
-          await fsp.rename(c.abs, target)
-        } catch (err) {
-          if (err.code !== 'EXDEV') throw err
-          await fsp.copyFile(c.abs, target)
-          await fsp.unlink(c.abs)
-        }
+        await moveSafely(c.abs, target)
         await savedEdits.relink(c.abs, target)
         moved.push({ from: c.name, to: path.basename(target), id: encodeId(path.relative(resolveInSource('.'), target).split(path.sep).join('/')) })
       } catch (err) {
